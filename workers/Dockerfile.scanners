@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+COPY nuclei katana httpx /usr/local/bin/
+COPY sqlmap /opt/sqlmap
+COPY templates /opt/templates
+ENV HOME=/tmp XDG_CONFIG_HOME=/tmp/config XDG_CACHE_HOME=/tmp/cache
+WORKDIR /work
+USER 65534:65534

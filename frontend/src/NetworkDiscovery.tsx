@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Radar, Square } from "lucide-react";
 import { api } from "./api";
 import { action, Badge, Button, qc } from "./ui";
+import { NativeScanners } from "./NativeScanners";
 import { WebMap } from "./WebMap";
 import { MethodResult } from "./MethodResult";
 import { RunAnswer } from "./RunAnswer";
@@ -29,8 +30,9 @@ export function NetworkDiscovery({
     queryFn: () => api("/preparation/network/scans"),
     refetchInterval: 1000,
   });
-  const job = jobs.find((entry) => entry.id === jobID) || jobs[0];
-  const state = job?.body;
+  const job =
+    jobID !== null ? jobs.find((entry) => entry.id === jobID) : jobs[0];
+  const state = starting ? undefined : job?.body;
   const running =
     starting || jobs.some((entry) => entry.body.status === "Running");
   useEffect(() => {
@@ -40,6 +42,7 @@ export function NetworkDiscovery({
   useEffect(() => {
     if (
       !job ||
+      !state ||
       job.id !== jobID ||
       !state.applied ||
       delivered.current === job.id
@@ -76,6 +79,7 @@ export function NetworkDiscovery({
           scope: inputScope,
           ports,
           check_services: checkServices,
+          native_tools: checkServices,
           official_urls: officialURLs.filter(Boolean),
           exclude_cidrs: excludeCIDRs,
         });
@@ -249,10 +253,27 @@ export function NetworkDiscovery({
                           : result.protocol.toUpperCase()}
                       </td>
                       <td>
+                        {["http", "https"].includes(result.protocol) && (
+                          <NativeScanners
+                            host={result.host}
+                            port={result.port}
+                            runs={result.assessment?.native_runs}
+                            urls={result.assessment?.discovered_urls}
+                          />
+                        )}
                         {result.title ? (
                           <p>Сторінка: {result.title}</p>
                         ) : (
                           result.banner || "TCP-з'єднання прийняте"
+                        )}
+                        {result.native_fingerprint && (
+                          <p>
+                            httpx: HTTP {result.native_fingerprint.status} ·{" "}
+                            {result.native_fingerprint.server} ·{" "}
+                            {result.native_fingerprint.technologies?.join(
+                              ", ",
+                            ) || "технології не розпізнано"}
+                          </p>
                         )}
                         {result.product && (
                           <p>
@@ -300,100 +321,112 @@ export function NetworkDiscovery({
                               runId={result.assessment.run_id}
                             />
                           )}
-                          {result.assessment && (
-                            <p>
-                              Нових флагів: {result.assessment.flags_new || 0}
-                            </p>
-                          )}
-                          <details open={!simple}>
-                            <summary>Що саме перевірено</summary>
-                            {result.assessment?.checks
-                              ?.filter((c: any) => c.state !== "NotConfirmed")
-                              .map((check: any) => (
-                                <MethodResult
-                                  key={check.id}
-                                  check={check}
-                                  label={
-                                    checkLabels[check.state] || "Не завершено"
-                                  }
-                                />
-                              ))}
-                            {!!result.assessment?.checks?.some(
-                              (c: any) => c.state === "NotConfirmed",
-                            ) && (
-                              <details>
-                                <summary>
-                                  Без знайденої ознаки (
-                                  {
-                                    result.assessment.checks.filter(
-                                      (c: any) => c.state === "NotConfirmed",
-                                    ).length
-                                  }
-                                  )
-                                </summary>
-                                {result.assessment.checks
-                                  .filter(
-                                    (c: any) => c.state === "NotConfirmed",
-                                  )
-                                  .map((check: any) => (
-                                    <MethodResult
-                                      key={check.id}
-                                      check={check}
-                                      label={checkLabels[check.state]}
-                                    />
-                                  ))}
-                              </details>
+                          {result.assessment &&
+                            !result.assessment.native_runs && (
+                              <p>
+                                Нових флагів: {result.assessment.flags_new || 0}
+                              </p>
                             )}
-                            {result.assessment?.library_auto && (
-                              <details>
-                                <summary>
-                                  Автоматично перевірено з бібліотеки:{" "}
-                                  {result.assessment.library_auto.tested}
-                                </summary>
-                                <p>{result.assessment.library_auto.message}</p>
-                                <p>
-                                  Сумісних:{" "}
-                                  {result.assessment.library_auto.eligible ??
-                                    "—"}
-                                  ; виконано:{" "}
-                                  {result.assessment.library_auto.tested};
-                                  відкладено через ліміт:{" "}
-                                  {result.assessment.library_auto.deferred || 0}
-                                  .
-                                </p>
-                                {!!result.assessment.library_auto.deferred && (
-                                  <p>
-                                    Повтори перевірку IP, щоб першими виконалися
-                                    відкладені перевірки.
-                                  </p>
-                                )}
-                                {result.assessment.library_auto.skipped.map(
-                                  (entry: any) => (
-                                    <p key={entry.id}>
-                                      {entry.title}: {entry.reason}
-                                    </p>
-                                  ),
-                                )}
-                                {!result.assessment.library_auto.tested && (
-                                  <p>
-                                    Готової простої перевірки для цього сервісу
-                                    не знайшлося.
-                                  </p>
-                                )}
-                              </details>
-                            )}
-                            {!!result.assessment?.library?.length && (
-                              <details>
-                                <summary>
-                                  Схожі записи з бібліотеки (
-                                  {result.assessment.library.length})
-                                </summary>
-                                {result.assessment.library.map((entry: any) => (
-                                  <LibraryEntry key={entry.id} entry={entry} />
+                          {!result.assessment?.native_runs && (
+                            <details open={!simple}>
+                              <summary>Що саме перевірено</summary>
+                              {result.assessment?.checks
+                                ?.filter((c: any) => c.state !== "NotConfirmed")
+                                .map((check: any) => (
+                                  <MethodResult
+                                    key={check.id}
+                                    check={check}
+                                    label={
+                                      checkLabels[check.state] || "Не завершено"
+                                    }
+                                  />
                                 ))}
-                              </details>
-                            )}
-                          </details>
+                              {!!result.assessment?.checks?.some(
+                                (c: any) => c.state === "NotConfirmed",
+                              ) && (
+                                <details>
+                                  <summary>
+                                    Без знайденої ознаки (
+                                    {
+                                      result.assessment.checks.filter(
+                                        (c: any) => c.state === "NotConfirmed",
+                                      ).length
+                                    }
+                                    )
+                                  </summary>
+                                  {result.assessment.checks
+                                    .filter(
+                                      (c: any) => c.state === "NotConfirmed",
+                                    )
+                                    .map((check: any) => (
+                                      <MethodResult
+                                        key={check.id}
+                                        check={check}
+                                        label={checkLabels[check.state]}
+                                      />
+                                    ))}
+                                </details>
+                              )}
+                              {result.assessment?.library_auto && (
+                                <details>
+                                  <summary>
+                                    Автоматично перевірено з бібліотеки:{" "}
+                                    {result.assessment.library_auto.tested}
+                                  </summary>
+                                  <p>
+                                    {result.assessment.library_auto.message}
+                                  </p>
+                                  <p>
+                                    Сумісних:{" "}
+                                    {result.assessment.library_auto.eligible ??
+                                      "—"}
+                                    ; виконано:{" "}
+                                    {result.assessment.library_auto.tested};
+                                    відкладено через ліміт:{" "}
+                                    {result.assessment.library_auto.deferred ||
+                                      0}
+                                    .
+                                  </p>
+                                  {!!result.assessment.library_auto
+                                    .deferred && (
+                                    <p>
+                                      Повтори перевірку IP, щоб першими
+                                      виконалися відкладені перевірки.
+                                    </p>
+                                  )}
+                                  {result.assessment.library_auto.skipped.map(
+                                    (entry: any) => (
+                                      <p key={entry.id}>
+                                        {entry.title}: {entry.reason}
+                                      </p>
+                                    ),
+                                  )}
+                                  {!result.assessment.library_auto.tested && (
+                                    <p>
+                                      Готової простої перевірки для цього
+                                      сервісу не знайшлося.
+                                    </p>
+                                  )}
+                                </details>
+                              )}
+                              {!!result.assessment?.library?.length && (
+                                <details>
+                                  <summary>
+                                    Схожі записи з бібліотеки (
+                                    {result.assessment.library.length})
+                                  </summary>
+                                  {result.assessment.library.map(
+                                    (entry: any) => (
+                                      <LibraryEntry
+                                        key={entry.id}
+                                        entry={entry}
+                                      />
+                                    ),
+                                  )}
+                                </details>
+                              )}
+                            </details>
+                          )}
                         </td>
                       )}
                     </tr>

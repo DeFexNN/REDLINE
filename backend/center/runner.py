@@ -174,6 +174,7 @@ class Runner:
     async def execute(self, rid, body, options):
         name, stage, volume = self.names(rid)
         language = body.get("language", "python")
+        image = "adcc-worker-scanners:local" if options.get("native_scanner") else IMAGES[language]
         process, temp, capability = None, None, None
         redact = []
         try:
@@ -182,7 +183,7 @@ class Runner:
                     raise ValueError("Emergency Stop is active")
                 if not shutil.which("docker"):
                     raise ValueError("Docker runtime unavailable")
-                code, _, _ = await self.docker("image", "inspect", IMAGES[language])
+                code, _, _ = await self.docker("image", "inspect", image)
                 if code:
                     raise ValueError("Worker image missing; run scripts/build-workers.sh")
                 temp = Path(tempfile.mkdtemp(prefix="adcc-run-"))
@@ -226,7 +227,10 @@ class Runner:
                     if not options.get("preparation") and clock()["round"] != self.rounds.get(rid):
                         raise ValueError("Queued run crossed its authorized round boundary")
                     capability = bridge.issue(
-                        rid, options.get("target"), preparation=bool(options.get("preparation"))
+                        rid,
+                        options.get("target"),
+                        preparation=bool(options.get("preparation")),
+                        scanner=bool(options.get("native_scanner")),
                     )
                     extra_mount, socket_path = bridge.mount()
                     env.update(ADCC_RPC_SOCKET=socket_path, ADCC_RPC_TOKEN=capability.token)
@@ -248,7 +252,7 @@ class Runner:
                     "--cap-drop=ALL",
                     "--mount",
                     f"type=volume,src={volume},dst=/work",
-                    IMAGES[language],
+                    image,
                     "true",
                 )
                 if code:
@@ -283,7 +287,7 @@ class Runner:
                     f"type=volume,src={volume},dst=/work,readonly",
                     "--env-file",
                     str(env_path),
-                    IMAGES[language],
+                    image,
                 ]
                 if extra_mount:
                     cmd[-1:-1] = ["--mount", extra_mount]

@@ -304,7 +304,22 @@ class Gate:
                     safe_headers = {
                         k: v
                         for k, v in response.headers.items()
-                        if k.lower()
+                        if (
+                            not official
+                            and k.lower()
+                            not in {
+                                "connection",
+                                "transfer-encoding",
+                                "content-encoding",
+                                "content-length",
+                                "keep-alive",
+                                "proxy-authenticate",
+                                "proxy-authorization",
+                                "trailer",
+                                "upgrade",
+                            }
+                        )
+                        or k.lower()
                         in {
                             "content-type",
                             "date",

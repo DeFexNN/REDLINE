@@ -3820,6 +3820,74 @@
           }
         }
       }
+    },
+    "/api/scanners/status": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_api_scanners_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scanners/run": {
+      "post": {
+        "summary": "Launch",
+        "operationId": "launch_api_scanners_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/center__native_scanners__ScanInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scanners/jobs": {
+      "get": {
+        "summary": "Jobs",
+        "operationId": "jobs_api_scanners_jobs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5681,11 +5749,48 @@
             "type": "boolean",
             "title": "Check Services",
             "default": false
+          },
+          "native_tools": {
+            "type": "boolean",
+            "title": "Native Tools",
+            "default": false
           }
         },
         "type": "object",
         "required": [
           "scope"
+        ],
+        "title": "ScanInput"
+      },
+      "center__native_scanners__ScanInput": {
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "httpx",
+              "katana",
+              "nuclei",
+              "sqlmap"
+            ],
+            "title": "Engine"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port"
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine",
+          "host",
+          "port"
         ],
         "title": "ScanInput"
       },

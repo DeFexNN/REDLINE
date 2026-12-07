@@ -50,6 +50,7 @@ from .fleet import router as fleet_router
 from .grep_helper import router as grep_helper_router
 from .maintenance import backup_database, git_snapshot
 from .operations import event, health, scheduler_tick, workflows
+from .native_scanners import router as native_scanners_router
 from .operator import router as operator_router
 from .preparation import router as preparation_router
 from .runner import project_files, runner
@@ -961,6 +962,7 @@ app.include_router(preparation_router)
 app.include_router(discovery_router)
 app.include_router(grep_helper_router)
 app.include_router(operator_router)
+app.include_router(native_scanners_router)
 
 
 @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

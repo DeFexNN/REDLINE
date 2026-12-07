@@ -27,6 +27,7 @@ class Capability:
     target: dict | None = None
     requests: int = 0
     preparation: bool = False
+    scanner: bool = False
     expires: float = 0
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
 
@@ -64,12 +65,16 @@ class ScriptBridge:
         self.socket.unlink(missing_ok=True)
         self.server = None
 
-    def issue(self, rid, target=None, preparation=False):
+    def issue(self, rid, target=None, preparation=False, scanner=False):
         cfg = settings()
         current = clock(cfg)
         if not self.server:
             raise ValueError("Scoped network bridge is unavailable")
-        if cfg.mode != "live" or cfg.emergency or (not preparation and (not current["running"] or current.get("stale"))):
+        if (
+            cfg.mode != "live"
+            or cfg.emergency
+            or (not preparation and (not current["running"] or current.get("stale")))
+        ):
             raise ValueError("Scoped script networking requires an active, synchronized live round")
         if preparation and not target:
             raise ValueError("Preparation PoCs require a pinned target")
@@ -78,10 +83,13 @@ class ScriptBridge:
             secrets.token_urlsafe(32),
             current["round"],
             cfg.mode,
-            min(cfg.network_requests_per_run, 16) if preparation else cfg.network_requests_per_run,
+            600
+            if scanner
+            else (min(cfg.network_requests_per_run, 16) if preparation else cfg.network_requests_per_run),
             target=target,
             preparation=preparation,
-            expires=time.monotonic() + 30 if preparation else 0,
+            scanner=scanner,
+            expires=time.monotonic() + (120 if scanner else 30) if preparation else 0,
         )
         if target:
             key = (target["host"], target["port"])
@@ -112,7 +120,10 @@ class ScriptBridge:
             cfg.emergency
             or cfg.mode != cap.mode
             or (cap.preparation and time.monotonic() >= cap.expires)
-            or (not cap.preparation and (current.get("stale") or not current["running"] or current["round"] != cap.round))
+            or (
+                not cap.preparation
+                and (current.get("stale") or not current["running"] or current["round"] != cap.round)
+            )
         ):
             raise ValueError("Run capability expired at the round boundary or policy changed")
         if cap.requests >= cap.limit:
@@ -153,7 +164,7 @@ class ScriptBridge:
                     raise ValueError("This campaign run is restricted to its leased target")
             if operation == "http":
                 method = str(message.get("method", "GET")).upper()
-                if method not in ("GET", "POST"):
+                if method not in (("GET", "POST", "HEAD", "OPTIONS") if cap.scanner else ("GET", "POST")):
                     raise ValueError("Only GET and POST are enabled for script HTTP requests")
                 headers = message.get("headers", {})
                 if (

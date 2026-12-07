@@ -427,6 +427,17 @@ test("IP-only setup discovers ports and fills services without API or TCP JSON",
   page,
 }) => {
   test.setTimeout(90000);
+  // This test retains the old receipt/library API contract; native orchestration
+  // has real worker tests and the primary UI test below.
+  await page.route("**/api/preparation/network/scan", async (route) => {
+    await route.continue({
+      postData: JSON.stringify({
+        ...route.request().postDataJSON(),
+        native_tools: false,
+      }),
+    });
+  });
+
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await login(page);
@@ -775,7 +786,7 @@ test("large offline library: search, source filter, read and copy", async ({
   }
 });
 
-test("operator starts with just an IP and shows the service reply without API setup", async ({
+test("legacy service receipts and web map remain available without API setup", async ({
   page,
 }) => {
   await login(page);
@@ -811,6 +822,13 @@ test("operator starts with just an IP and shows the service reply without API se
     scanner.getByRole("button", { name: "Сканувати й заповнити" }),
   ).toBeHidden();
   await expect(page.getByLabel("Адреса раунду (GET)")).toHaveCount(0);
+  // Retained receipt compatibility; the primary native UI has a separate test.
+  await page.route("**/api/preparation/network/scan", async (route) => {
+    const data = route.request().postDataJSON();
+    await route.continue({
+      postData: JSON.stringify({ ...data, native_tools: false }),
+    });
+  });
   await scanner.getByLabel("IP або підмережа").fill("127.0.0.2");
   await scanner
     .getByRole("button", { name: "Перевірити IP", exact: true })
@@ -966,4 +984,80 @@ test("workspace exposes exactly three tabs and restores old pages into Scan", as
     path: "test-results/three-tabs.png",
     fullPage: true,
   });
+});
+
+test("main scan launches native tools and keeps their expandable output", async ({
+  page,
+}) => {
+  await login(page);
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
+  await page.route("**/api/preparation/network/scan", async (route) => {
+    expect(route.request().postDataJSON().native_tools).toBe(true);
+    await route.fulfill({ json: { job_id: 900001 } });
+  });
+  await page.route("**/api/preparation/network/scans", async (route) => {
+    await route.fulfill({
+      json: [
+        {
+          id: 900001,
+          body: {
+            status: "Succeeded",
+            check_services: true,
+            native_tools: true,
+            completed: 1,
+            total: 1,
+            results: [
+              {
+                host: "127.0.0.2",
+                port: 8879,
+                protocol: "http",
+                assessment: {
+                  native_runs: [
+                    { engine: "nuclei", run_id: 900002, status: "Succeeded" },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  });
+  await page.route("**/api/scanners/jobs", async (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/scanners/status", async (route) =>
+    route.fulfill({ json: { ready: true } }),
+  );
+  await page.route("**/api/runs/900002", async (route) =>
+    route.fulfill({
+      json: { status: "Succeeded", output: "native output", error: "" },
+    }),
+  );
+  await page.route("**/api/grep-helper/runs/900002/stdout", async (route) =>
+    route.fulfill({
+      json: { captured: true, output: "nuclei: verified native result" },
+    }),
+  );
+  const scanner = page.locator(".network-discovery");
+  await scanner.getByLabel("IP або підмережа").fill("127.0.0.2");
+  await scanner
+    .getByRole("button", { name: "Перевірити IP", exact: true })
+    .click();
+  const native = scanner.locator(".native-scanners");
+  await native
+    .getByText("Запустити окремий інструмент", { exact: true })
+    .click();
+  await expect(
+    native.getByRole("button", { name: "Запустити Nuclei", exact: true }),
+  ).toBeVisible();
+  await native
+    .getByText("nuclei · Завершено · №900002", { exact: true })
+    .click();
+  await native
+    .getByRole("button", { name: "Подивитися відповідь", exact: true })
+    .click();
+  await expect(native.locator("textarea")).toHaveValue(
+    "nuclei: verified native result",
+  );
 });

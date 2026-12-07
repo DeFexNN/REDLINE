@@ -39,6 +39,7 @@ class ScanInput(BaseModel):
     exclude_cidrs: list[str] = Field(default_factory=list, max_length=64)
     official_urls: list[str] = Field(default_factory=list, max_length=2)
     check_services: bool = False
+    native_tools: bool = False
 
 
 def parse_ports(value):
@@ -431,6 +432,7 @@ async def start(body: ScanInput, user=Depends(require("settings"))):
                 "api_ips": sorted(api_ips),
                 "results": [],
                 "check_services": body.check_services,
+                "native_tools": body.native_tools,
             },
         )
         db.add(job)
@@ -503,7 +505,7 @@ async def start(body: ScanInput, user=Depends(require("settings"))):
 
                         publish()
                         try:
-                            async with asyncio.timeout(ASSESS_SECONDS):
+                            async with asyncio.timeout(3600 if body.native_tools else ASSESS_SECONDS):
                                 with DB() as db:
                                     previous = {
                                         (d.body.get("host"), d.body.get("port")): d.body.get("assessment", {})
@@ -519,10 +521,33 @@ async def start(body: ScanInput, user=Depends(require("settings"))):
                                         previous.get((item["host"], item["port"]), {}).get("ended", 0),
                                     ),
                                 )
-                                for item in queue:
-                                    if settings().emergency:
-                                        raise asyncio.CancelledError
-                                    await assess(item, jid, publish, collect_flags=True)
+                                if body.native_tools:
+                                    from .native_scanners import assess_native
+
+                                    native_semaphore = asyncio.Semaphore(3)
+
+                                    async def native(item):
+                                        async with native_semaphore:
+                                            if settings().emergency:
+                                                raise asyncio.CancelledError
+                                            await assess_native(item, publish)
+
+                                    async with asyncio.TaskGroup() as native_group:
+                                        for item in queue:
+                                            native_group.create_task(native(item))
+                                    if any(
+                                        i.get("assessment", {}).get("status") in ("Partial", "Failed")
+                                        for i in queue
+                                    ):
+                                        status, error = (
+                                            "Partial",
+                                            "Частина перевірок не завершилась. Відкрий відповіді інструментів.",
+                                        )
+                                else:
+                                    for item in queue:
+                                        if settings().emergency:
+                                            raise asyncio.CancelledError
+                                        await assess(item, jid, publish, collect_flags=True)
                         except TimeoutError:
                             status, error = "Partial", "Час перевірки вийшов. Знайдене збережено."
             except asyncio.CancelledError:

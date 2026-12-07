@@ -358,3 +358,21 @@ Generic flag-shaped strings are hints, never automatically accepted as a new glo
 format. Public receipts mask them; flags-authorized Grep Helper reads the encrypted
 original. Known-format flags use normal validated, deduplicated ingest. Map JSON exports
 contain counts/digests rather than candidate values.
+
+
+### Нативні сканери
+
+- `GET /api/scanners/status` — наявність worker-образу та підтримувані протоколи.
+- `GET /api/scanners/jobs` — останні 200 запусків з engine, host, port, run_id, status.
+- `POST /api/scanners/run` — `{ "engine": "httpx" | "katana" | "nuclei" | "sqlmap", "host": "…", "port": 8080 }`;
+  потрібні права scripts і network, сервіс має бути зареєстрований і дозволений.
+- `POST /api/preparation/network/scan` із `check_services: true, native_tools: true`
+  — discovery і автоматичний запуск ланцюжка httpx → Katana → Nuclei → sqlmap для HTTP/HTTPS-сервісів із передаванням знайдених URL.
+- Вивід: `GET /api/runs/{id}` та авторизований original stdout через Grep Helper.
+- Зупинка одного інструмента: `POST /api/runs/{id}/stop`; зупинка загального
+  скану також скасовує його дочірні запуски.
+
+Native worker selection is internal and cannot be selected through public RunOptions.
+Workers run network=none; outbound HTTP passes the existing pinned-target bridge.
+HTTPS CONNECT terminates locally in the worker; SDK performs the pinned upstream HTTPS request. Runtime expiry is 120 seconds;
+600 requests per scanner capability, with no new minute-based cooldown.
