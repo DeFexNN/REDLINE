@@ -1,0 +1,143 @@
+name: redline-practice
+
+x-machine: &machine
+  image: adcc-practice:local
+  build:
+    context: ..
+    dockerfile: practice/Dockerfile
+    args:
+      LAB_UID: ${LAB_UID}
+      LAB_GID: ${LAB_GID}
+  read_only: true
+  tmpfs:
+    - /tmp:rw,nosuid,noexec,size=32m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 100
+  mem_limit: 256m
+  cpus: 0.5
+  init: true
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=2)"]
+    interval: 5s
+    timeout: 3s
+    start_period: 5s
+    retries: 12
+
+services:
+  gateway:
+    <<: *machine
+    command: [python, edge.py]
+    environment: {LAB_PREFIX: "${LAB_PREFIX}"}
+    ports:
+      - "127.0.0.1:8810:8810"
+      - "127.0.0.1:8811:8811"
+      - "127.0.0.1:18801:18801"
+      - "127.0.0.1:18802:18802"
+      - "127.0.0.1:18803:18803"
+      - "127.0.0.1:18822:18822"
+      - "127.0.0.1:19001:19001"
+      - "127.0.0.1:19002:19002"
+    networks:
+      arena: {ipv4_address: "${LAB_PREFIX}.4"}
+      access: {}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8810/api/health',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 12
+
+  organizer:
+    <<: *machine
+    command: [python, organizer.py]
+    volumes:
+      - ./.state/private/event.json:/config/event.json:ro
+      - ./.state/public:/handout:ro
+      - event-data:/workspace
+    networks:
+      arena: {ipv4_address: "${LAB_PREFIX}.10"}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 12
+
+  rival-red:
+    <<: *machine
+    environment: {LAB_TEAM: red}
+    volumes:
+      - red-data:/workspace
+      - ./.state/private/red-checker.txt:/config/checker.txt:ro
+    networks:
+      arena: {ipv4_address: "${LAB_PREFIX}.31"}
+
+  rival-blue:
+    <<: *machine
+    environment: {LAB_TEAM: blue}
+    volumes:
+      - blue-data:/workspace
+      - ./.state/private/blue-checker.txt:/config/checker.txt:ro
+    networks:
+      arena: {ipv4_address: "${LAB_PREFIX}.32"}
+
+  own:
+    <<: *machine
+    environment: {LAB_TEAM: own, LAB_SSH: "1"}
+    volumes:
+      - own-data:/workspace
+      - ./.state/private/own-checker.txt:/config/checker.txt:ro
+      - ./.state/private/host-key:/config/host-key:ro
+      - ./.state/private/own-key.pub:/config/own-key.pub:ro
+    networks:
+      arena: {ipv4_address: "${LAB_PREFIX}.20"}
+
+  center:
+    image: adcc-center:practice
+    build:
+      context: ..
+    environment:
+      CENTER_PRACTICE_PROFILE: /config/practice-setup.json
+      CENTER_RPC_DIR: /rpc
+      CENTER_RPC_VOLUME: redline-practice_script-rpc
+      CENTER_COMPETITION_MODE: "1"
+      CENTER_ADMIN_PASSWORD: ${LAB_CENTER_PASSWORD}
+      CENTER_ALLOWED_HOSTS: 127.0.0.1,localhost
+      CENTER_SECURE_COOKIE: "0"
+      CENTER_DISCOVERY_EXCLUDE_CIDRS: "${LAB_PREFIX}.0/28"
+      CENTER_DISCOVERY_OWN_HOSTS: "${LAB_PREFIX}.20"
+    group_add: ["${LAB_DOCKER_GID}"]
+    volumes:
+      - ./.state/private/participant-setup.json:/config/practice-setup.json:ro
+      - center-data:/data
+      - script-rpc:/rpc
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${LAB_LIBRARY_PATH:-../data/reference-library}:/library:ro
+      - /usr/share/exploitdb:/usr/share/exploitdb:ro
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 160
+    mem_limit: 1g
+    cpus: 2
+    init: true
+    stop_grace_period: 40s
+    networks:
+      arena: {ipv4_address: "${LAB_PREFIX}.5"}
+
+networks:
+  access: {}
+  arena:
+    internal: true
+    ipam:
+      config: [{subnet: "${LAB_PREFIX}.0/24"}]
+
+volumes:
+  event-data:
+  own-data:
+  red-data:
+  blue-data:
+  center-data:
+  script-rpc:

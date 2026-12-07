@@ -1,0 +1,4 @@
+FROM python:3.12-alpine
+RUN apk add --no-cache tshark
+WORKDIR /work
+USER 65534:65534

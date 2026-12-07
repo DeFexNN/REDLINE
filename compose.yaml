@@ -1,0 +1,40 @@
+services:
+  center:
+    build:
+      context: .
+      args:
+        HTTP_PROXY: ${HTTP_PROXY:-}
+        HTTPS_PROXY: ${HTTPS_PROXY:-}
+        ALL_PROXY: ${ALL_PROXY:-}
+        NO_PROXY: ${NO_PROXY:-}
+    image: adcc-center:local
+    ports:
+      - "${CENTER_BIND:-127.0.0.1}:${CENTER_PORT:-8808}:8000"
+    environment:
+      CENTER_RPC_DIR: /rpc
+      CENTER_RPC_VOLUME: ${COMPOSE_PROJECT_NAME}_script-rpc
+      CENTER_COMPETITION_MODE: ${CENTER_COMPETITION_MODE:-1}
+      CENTER_ADMIN_PASSWORD: ${CENTER_ADMIN_PASSWORD:-}
+      CENTER_ALLOWED_HOSTS: ${CENTER_ALLOWED_HOSTS:-127.0.0.1,localhost}
+      CENTER_SECURE_COOKIE: ${CENTER_SECURE_COOKIE:-0}
+    group_add:
+      - "${CENTER_DOCKER_GID:-0}"
+    volumes:
+      - center-data:/data
+      - script-rpc:/rpc
+      - ${CENTER_EXPLOITDB:-/usr/share/exploitdb}:/usr/share/exploitdb:ro
+      - ${CENTER_LIBRARY_PATH:-./data/reference-library}:/library:ro
+      - ${CENTER_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 160
+    mem_limit: 1g
+    cpus: 2
+    init: true
+    stop_grace_period: 40s
+volumes:
+  center-data:
+  script-rpc:

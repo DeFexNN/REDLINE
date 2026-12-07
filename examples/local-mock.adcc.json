@@ -1,0 +1,16 @@
+{
+  "format": "adcc/v1",
+  "kind": "scripts",
+  "documents": [
+    {
+      "name": "Local mock health regression",
+      "body": {
+        "language": "python",
+        "entrypoint": "main.py",
+        "files": {
+          "main.py": "import json, threading, urllib.request\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n\nclass Mock(BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200)\n        self.end_headers()\n        self.wfile.write(b'{\"state\":\"UP\"}')\n    def log_message(self, *args):\n        pass\n\nserver = HTTPServer(('127.0.0.1', 0), Mock)\nthread = threading.Thread(target=server.serve_forever, daemon=True)\nthread.start()\ntry:\n    with urllib.request.urlopen(f'http://127.0.0.1:{server.server_port}/health', timeout=2) as response:\n        data = json.load(response)\n        assert data['state'] == 'UP'\n        print(json.dumps({'local_mock': data, 'regression': 'passed'}), flush=True)\nfinally:\n    server.shutdown()\n    thread.join(timeout=2)\n    server.server_close()\n"
+        }
+      }
+    }
+  ]
+}

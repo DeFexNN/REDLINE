@@ -1,0 +1,21 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+data/
+*.egg-info/
+.e2e-data/
+test-results/
+playwright-report/
+*.tsbuildinfo
+practice/.state/
+practice/.env
+
+# Local agent state and private environment overrides
+.progress/
+.tactics/
+.env.*
+!.env.example

@@ -1,0 +1,152 @@
+import json
+
+import pytest
+import yaml
+from test_discovery import scan
+from test_oneclick import prepare
+
+from center import auto_checks
+from center.network import NetworkResult
+
+TEMPLATE = {
+    "id": "nginx-test",
+    "info": {"name": "nginx test", "tags": "exposure"},
+    "http": [
+        {
+            "method": "GET",
+            "path": ["{{BaseURL}}/known-check"],
+            "matchers-condition": "and",
+            "matchers": [{"type": "word", "words": ["LIVE-123"]}, {"type": "status", "status": [200]}],
+        }
+    ],
+}
+
+
+def template():
+    return json.loads(json.dumps(TEMPLATE))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"method": "POST"},
+        {"path": ["https://example.invalid/"]},
+        {"path": ["{{BaseURL}}/../root"]},
+        {"path": ["{{BaseURL}}//evil"]},
+        {"path": ["{{BaseURL}}/reset"]},
+        {"path": ["{{BaseURL}}/?cmd=id"]},
+        {"path": ["{{BaseURL}}/%2e%2e/root"]},
+        {"headers": {"Authorization": "Bearer x"}},
+        {"raw": ["GET / HTTP/1.0"]},
+        {"redirects": True},
+        {"matchers": [{"type": "dsl", "dsl": ["true"]}]},
+        {"matchers": [{"type": "status", "status": [200]}]},
+    ],
+)
+def test_unsupported_or_unsafe_templates_are_rejected(change):
+    data = template()
+    data["http"][0].update(change)
+    with pytest.raises(ValueError):
+        auto_checks.compile_plan(yaml.safe_dump(data))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '!!python/object/apply:os.system ["touch /tmp/not-allowed"]',
+        "a: &a [*a]",
+        "[" * 30 + "0" + "]" * 30,
+        "x: y\n" * 15000,
+    ],
+)
+def test_yaml_cannot_execute_code_or_expand_aliases(text):
+    with pytest.raises(ValueError):
+        auto_checks.compile_plan(text)
+
+
+def test_matching_requires_evidence_and_respects_status():
+    plan = auto_checks.compile_plan(yaml.safe_dump(template()))
+    assert auto_checks.matched(plan, NetworkResult(200, b"LIVE-123", {}))
+    assert not auto_checks.matched(plan, NetworkResult(404, b"LIVE-123", {}))
+    assert not auto_checks.matched(plan, NetworkResult(200, b"generic success page", {}))
+    data = template()
+    data["http"][0]["matchers-condition"] = "or"
+    plan = auto_checks.compile_plan(yaml.safe_dump(data))
+    assert not auto_checks.matched(plan, NetworkResult(200, b"generic success page", {}))
+
+
+def test_oneclick_fills_actual_target_and_keeps_response(captain, game_server, monkeypatch):
+    prepare(monkeypatch, game_server)
+    entry = {
+        "id": "nuclei:test",
+        "title": "nginx test",
+        "kind": "template",
+        "source": "nuclei",
+        "restricted": 0,
+    }
+    plan = auto_checks.compile_plan(yaml.safe_dump(template()))
+    monkeypatch.setattr(auto_checks, "select", lambda *args: ([{"entry": entry, "plan": plan}], []))
+    job = scan(captain, "127.0.0.2", check_services=True)
+    result = job["results"][0]["assessment"]
+    check = next(c for c in result["checks"] if c["id"] == "library:nuclei:test")
+    assert check["state"] == "Matched", job
+    assert result["library_auto"]["tested"] == 1
+    assert game_server.calls.count("/known-check") == 1
+    response = captain.get(f"/api/grep-helper/runs/{check['run_id']}/stdout").json()["output"]
+    assert f"http://127.0.0.2:{game_server.server_port}/known-check" in response
+    assert "LIVE-123" in response
+    assert "LIVE-123" not in captain.get(f"/api/runs/{check['run_id']}").json()["output"]
+    flags = captain.get("/api/flags").json()
+    assert len(flags) == 1 and flags[0]["attempts"] == 0
+
+
+def test_root_observation_is_reused_without_extra_get(captain, game_server, monkeypatch):
+    prepare(monkeypatch, game_server)
+    data = template()
+    data["http"][0]["path"] = ["{{BaseURL}}/"]
+    plan = auto_checks.compile_plan(yaml.safe_dump(data))
+    entry = {"id": "nuclei:cached", "title": "nginx cached", "kind": "template"}
+    monkeypatch.setattr(auto_checks, "select", lambda *args: ([{"entry": entry, "plan": plan}], []))
+    job = scan(captain, "127.0.0.2", check_services=True)
+    assert game_server.calls.count("/") == 2  # fingerprint plus initial assessment GET
+    result = next(c for c in job["results"][0]["assessment"]["checks"] if c["id"] == "library:nuclei:cached")
+    text = captain.get(f"/api/grep-helper/runs/{result['run_id']}/stdout").json()["output"]
+    assert json.loads(text)["reused"] is True
+
+
+def test_saved_response_masks_credentials_but_keeps_flags_for_authorized_view(captain):
+    from center.config import save_settings, settings
+    from center.redaction import redact
+
+    cfg = settings()
+    cfg.flag_pattern = r"LIVE-\d+"
+    save_settings(cfg)
+    answer = redact("LIVE-123 password=do-not-show", flags=False)
+    assert "LIVE-123" in answer and "do-not-show" not in answer
+    assert "LIVE-123" not in redact("LIVE-123 password=do-not-show")
+
+
+def test_stop_cancels_in_progress_library_check(captain, game_server, monkeypatch):
+    import asyncio
+    import threading
+
+    from center.assessment import Probe
+    from center.runner import runner
+
+    prepare(monkeypatch, game_server)
+    entered = threading.Event()
+    plan = auto_checks.compile_plan(yaml.safe_dump(template()))
+    entry = {"id": "nuclei:slow", "title": "nginx slow", "kind": "template"}
+    monkeypatch.setattr(auto_checks, "select", lambda *args: ([{"entry": entry, "plan": plan}], []))
+
+    async def slow(*args):
+        entered.set()
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(Probe, "cached_http", slow)
+    reply = captain.post("/api/preparation/network/scan", json={"scope": "127.0.0.2", "check_services": True})
+    jid = reply.json()["job_id"]
+    assert entered.wait(5)
+    assert captain.post(f"/api/preparation/network/scans/{jid}/cancel").status_code == 200
+    assert captain.get("/api/runs").json()[0]["status"] == "Cancelled"
+    assert not runner.external_tasks

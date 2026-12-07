@@ -1,0 +1,24 @@
+{
+  "format": "adcc/v1",
+  "kind": "workflows",
+  "documents": [
+    {
+      "name": "Training — condition and approval",
+      "body": {
+        "nodes": [
+          {"id":"start","type":"operator","position":{"x":20,"y":100},"data":{"kind":"manual","label":"Manual input","input":{"state":"UP"}}},
+          {"id":"condition","type":"operator","position":{"x":240,"y":100},"data":{"kind":"condition","label":"Service UP?","field":"state","equals":"UP"}},
+          {"id":"approval","type":"operator","position":{"x":460,"y":40},"data":{"kind":"approval","label":"Operator approval"}},
+          {"id":"notify","type":"operator","position":{"x":680,"y":40},"data":{"kind":"notification","label":"Notify team","message":"Training workflow: operator confirmed healthy service"}},
+          {"id":"failure","type":"operator","position":{"x":460,"y":230},"data":{"kind":"notification","label":"Service failure","message":"Training workflow: service needs investigation"}}
+        ],
+        "edges": [
+          {"id":"e1","source":"start","target":"condition","sourceHandle":"true"},
+          {"id":"e2","source":"condition","target":"approval","sourceHandle":"true"},
+          {"id":"e3","source":"approval","target":"notify","sourceHandle":"true"},
+          {"id":"e4","source":"condition","target":"failure","sourceHandle":"false"}
+        ]
+      }
+    }
+  ]
+}

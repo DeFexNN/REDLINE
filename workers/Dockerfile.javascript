@@ -1,0 +1,3 @@
+FROM node:22-alpine
+WORKDIR /work
+USER 65534:65534
