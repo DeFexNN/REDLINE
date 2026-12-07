@@ -253,7 +253,7 @@ Backend tests запускають реальні Docker workers та окрем
 
 
 
-## Готові інструменти: httpx → Katana → Nuclei → sqlmap
+## Готові інструменти: httpx → Katana → sqlmap → Nuclei
 
 У вкладці **Скан** введіть IP і натисніть **Перевірити IP**. Після пошуку
 HTTP/HTTPS-сервісів REDLINE запускає справжні httpx, Katana, Nuclei та sqlmap. Власний інтерпретатор

@@ -10,12 +10,15 @@ type Job = {
   status: string;
   host?: string;
   port?: number;
+  detail?: string;
+  requests?: number;
 };
 const labels: Record<string, string> = {
   Queued: "Чекає",
   Running: "Працює…",
   Succeeded: "Завершено",
-  Failed: "Є помилка або перевірка часткова",
+  Failed: "Не завершено — дивись відповідь",
+  Partial: "Частково",
   TimedOut: "Час вийшов",
   Cancelled: "Зупинено",
 };
@@ -60,7 +63,7 @@ export function NativeScanners({
   return (
     <div className="native-scanners">
       <p>
-        Автоматично: httpx → Katana → Nuclei → sqlmap. Знайдені сторінки й API
+        Автоматично: httpx → Katana → sqlmap → Nuclei. Знайдені сторінки й API
         передаються між інструментами.
       </p>
       {installed && !installed.ready && (
@@ -119,6 +122,7 @@ export function NativeScanners({
           <summary>
             {j.engine} · {labels[j.status] || j.status} · №{j.run_id}
           </summary>
+          {j.detail && <p>{j.detail}</p>}
           {["Queued", "Running"].includes(j.status) && (
             <Button
               onClick={() =>

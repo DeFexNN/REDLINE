@@ -302,6 +302,10 @@ if __name__ == "__main__":
     os.environ.update(
         HOME="/tmp", XDG_CONFIG_HOME="/tmp/config", XDG_CACHE_HOME="/tmp/cache", NO_COLOR="1", GOMAXPROCS="2"
     )
+    if CONFIG["engine"] == "nuclei":
+        ignore = Path("/tmp/config/nuclei/.nuclei-ignore")
+        ignore.parent.mkdir(parents=True, exist_ok=True)
+        ignore.touch()
     TLS_CONTEXT = local_tls_context("/tmp") if urlsplit(CONFIG["url"]).scheme == "https" else None
     server = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
     server.daemon_threads = True

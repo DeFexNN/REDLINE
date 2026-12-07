@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/scanners")
 
 
 class ScanInput(BaseModel):
-    engine: Literal["httpx", "katana", "nuclei", "sqlmap"]
+    engine: Literal["httpx", "katana", "sqlmap", "nuclei"]
     host: str = Field(max_length=253)
     port: int = Field(ge=1, le=65535)
 
@@ -31,7 +31,7 @@ async def status(user=Depends(require("read"))):
     code, _, _ = await runner.docker("image", "inspect", "adcc-worker-scanners:local")
     return {
         "ready": code == 0,
-        "engines": ["httpx", "katana", "nuclei", "sqlmap"],
+        "engines": ["httpx", "katana", "sqlmap", "nuclei"],
         "burp": "Community має ручні інструменти; автоматичний сканер потребує Professional або DAST.",
         "protocols": ["http", "https"],
         "duration_seconds": 120,
@@ -110,6 +110,7 @@ async def launch_scan(body: ScanInput, seeds=None):
                 "args": [json.dumps({"engine": body.engine, "url": url})],
             },
         )
+    runner.tasks[rid].add_done_callback(lambda _: finalize_run(rid))
     return {"run_id": rid, "engine": body.engine}
 
 
@@ -126,7 +127,7 @@ async def assess_native(item, publish):
         return
     try:
         seeds = []
-        for engine in ("httpx", "katana", "nuclei", "sqlmap"):
+        for engine in ("httpx", "katana", "sqlmap", "nuclei"):
             job = await launch_scan(
                 ScanInput(engine=engine, host=item["host"], port=item["port"]), seeds=seeds
             )
@@ -194,6 +195,8 @@ def jobs(user=Depends(require("read"))):
                 "port": d.body.get("port"),
                 "run_id": r.id,
                 "status": r.status,
+                "detail": d.body.get("summary", {}).get("detail", ""),
+                "requests": d.body.get("summary", {}).get("requests"),
             }
             for d, r in rows
         ]
@@ -271,3 +274,52 @@ def fingerprint(rid):
         except (ValueError, TypeError):
             continue
     return {}
+
+
+def finalize_run(rid):
+    """Keep an interrupted scanner distinct from a completed negative result."""
+    from .db import Run
+    from .security import decrypt
+
+    with DB.begin() as db:
+        run = db.get(Run, rid)
+        if not run:
+            return
+        doc = db.get(Document, run.document_id)
+        if not doc or doc.kind != "scanner-jobs":
+            return
+        captured = db.scalar(select(Document).where(Document.kind == "run-stdout", Document.name == str(rid)))
+        output = decrypt(captured.body["ciphertext"]) if captured else ""
+        counters = {}
+        for line in output.splitlines():
+            try:
+                row = json.loads(line)
+                if isinstance(row, dict) and row.get("engine") == doc.body["engine"] and "requests" in row:
+                    counters = {
+                        key: row[key] for key in ("requests", "proxy_errors", "exit_code") if key in row
+                    }
+            except (ValueError, TypeError):
+                continue
+        partial = run.status != "Cancelled" and (
+            run.status == "TimedOut" or (run.exit_code == 2 and "PARTIAL:" in output)
+        )
+        auth_blocked = (
+            doc.body["engine"] == "sqlmap"
+            and run.status == "Succeeded"
+            and ("not authorized" in output.lower() or "403 (Forbidden)" in output)
+        )
+        if partial:
+            run.status = "Partial"
+            detail = "Час перевірки вийшов. Результат частковий."
+        elif auth_blocked:
+            run.status = "Partial"
+            detail = "Частина адрес потребує входу (HTTP 401/403). sqlmap пропустив ці перевірки."
+        elif run.status == "Succeeded":
+            detail = "Інструмент завершив роботу. Знайдене дивись у відповіді."
+        elif run.status == "Cancelled":
+            detail = "Перевірку зупинено."
+        else:
+            detail = "Інструмент не завершив перевірку. Причина — у відповіді."
+        if "requests" in counters:
+            detail += f" Виконано запитів: {counters['requests']}."
+        doc.body = {**doc.body, "summary": {**counters, "detail": detail, "status": run.status}}

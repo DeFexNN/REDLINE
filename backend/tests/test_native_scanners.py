@@ -288,8 +288,39 @@ def test_entire_native_chain_runs_and_hands_off_urls(captain, native_site, monke
         seconds=50,
     )
     assessment = report["results"][0]["assessment"]
-    assert [r["engine"] for r in assessment["native_runs"]] == ["httpx", "katana", "nuclei", "sqlmap"]
+    assert [r["engine"] for r in assessment["native_runs"]] == ["httpx", "katana", "sqlmap", "nuclei"]
     assert any("/api/hidden" in url for url in assessment["discovered_urls"])
     assert report["results"][0]["native_fingerprint"]["status"] == 200
     assert all(r["status"] not in ("Running", "Queued") for r in assessment["native_runs"])
+    assert any(r["status"] == "Partial" for r in assessment["native_runs"])
     assert not bridge.capabilities and not runner.tasks
+
+
+def test_sqlmap_auth_refusal_is_reported_as_partial(captain):
+    from center.db import DB, Document, Run
+    from center.native_scanners import finalize_run
+    from center.security import encrypt
+
+    with DB.begin() as db:
+        doc = Document(kind="scanner-jobs", name="protected page", body={"engine": "sqlmap"})
+        db.add(doc)
+        db.flush()
+        run = Run(document_id=doc.id, status="Succeeded", exit_code=0)
+        db.add(run)
+        db.flush()
+        rid = run.id
+        db.add(
+            Document(
+                kind="run-stdout",
+                name=str(rid),
+                body={
+                    "ciphertext": encrypt(
+                        '[ERROR] not authorized, skipping URL\n{"engine":"sqlmap","requests":3,"proxy_errors":0,"exit_code":0}\n'
+                    )
+                },
+            )
+        )
+    finalize_run(rid)
+    result = captain.get("/api/scanners/jobs").json()[0]
+    assert result["status"] == "Partial" and result["requests"] == 3
+    assert "401/403" in result["detail"]

@@ -367,7 +367,7 @@ contain counts/digests rather than candidate values.
 - `POST /api/scanners/run` — `{ "engine": "httpx" | "katana" | "nuclei" | "sqlmap", "host": "…", "port": 8080 }`;
   потрібні права scripts і network, сервіс має бути зареєстрований і дозволений.
 - `POST /api/preparation/network/scan` із `check_services: true, native_tools: true`
-  — discovery і автоматичний запуск ланцюжка httpx → Katana → Nuclei → sqlmap для HTTP/HTTPS-сервісів із передаванням знайдених URL.
+  — discovery і автоматичний запуск ланцюжка httpx → Katana → sqlmap → Nuclei для HTTP/HTTPS-сервісів із передаванням знайдених URL.
 - Вивід: `GET /api/runs/{id}` та авторизований original stdout через Grep Helper.
 - Зупинка одного інструмента: `POST /api/runs/{id}/stop`; зупинка загального
   скану також скасовує його дочірні запуски.
@@ -376,3 +376,6 @@ Native worker selection is internal and cannot be selected through public RunOpt
 Workers run network=none; outbound HTTP passes the existing pinned-target bridge.
 HTTPS CONNECT terminates locally in the worker; SDK performs the pinned upstream HTTPS request. Runtime expiry is 120 seconds;
 600 requests per scanner capability, with no new minute-based cooldown.
+
+Scanner jobs include a human-readable `detail` and the actual proxied request count.
+`Partial` means incomplete coverage (runtime expiry or sqlmap skipping protected 401/403 URLs), not a clean negative finding.
