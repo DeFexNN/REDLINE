@@ -634,3 +634,47 @@ def library_search(q: str = "", source: str = "", offset: int = 0, user=Depends(
     from . import library
 
     return library.search(q, source, offset)
+
+
+@router.post("/methods/{rid}/script")
+def method_script(rid: int, user=Depends(require("scripts"))):
+    """Prepare the observed method for editing. Never executes it."""
+    from .security import decrypt
+
+    with DB() as db:
+        evidence = db.scalar(
+            select(Document).where(Document.kind == "method-replay", Document.name == str(rid))
+        )
+    if not evidence:
+        raise HTTPException(404, "Для старого результату немає окремого запису. Повтори перевірку IP.")
+    target = scoped_target(evidence.body["target_id"])
+    requests = json.loads(decrypt(evidence.body["ciphertext"]))
+    config = {"host": target.body["host"], "port": target.body["port"], "requests": requests}
+    if target.body["protocol"] in ("http", "https"):
+        config["url"] = target_url(target.body)
+    import pprint
+
+    code = "from adcc import http, tcp_exchange, dry_run\n\n"
+    code += "# Зміни path (HTTP) або payload (TCP) нижче. Потім натисни Run.\n"
+    code += "CONFIG = " + pprint.pformat(config, width=85, sort_dicts=False) + "\n"
+    code += "if dry_run():\n    print('Перевірка коду без запитів')\n    raise SystemExit(0)\n\n"
+    code += "for request in CONFIG['requests']:\n"
+    code += "    if 'path' in request:\n        print('GET', request['path'], flush=True)\n        reply = http('GET', CONFIG['url'].rstrip('/') + request['path'])\n        print('HTTP', reply['status'], flush=True)\n        print(reply['body'].decode('utf-8', errors='replace'), flush=True)\n"
+    code += "    else:\n        print('TCP', repr(request['payload']), flush=True)\n        reply = tcp_exchange(CONFIG['host'], CONFIG['port'], request['payload'].encode(), 8192)\n        print(reply.decode('utf-8', errors='replace'), flush=True)\n"
+    sdk = Path(os.getenv("CENTER_SDK_DIR", str(Path(__file__).resolve().parents[2] / "sdk"))) / "adcc.py"
+    document = Document(
+        kind="scripts",
+        name=f"Моя перевірка · {target.body['host']}:{target.body['port']} · {rid}",
+        body={
+            "language": "python",
+            "entrypoint": "main.py",
+            "code": code,
+            "files": {"main.py": code, "adcc.py": sdk.read_text()},
+            "prepared_target_id": target.id,
+        },
+    )
+    with DB.begin() as db:
+        db.add(document)
+        db.flush()
+        db.add(Version(document_id=document.id, revision=1, body=document.body, author=user.name))
+    return serialize(document)

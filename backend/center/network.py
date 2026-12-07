@@ -216,7 +216,10 @@ class Gate:
             while calls and calls[0] <= current - 60:
                 calls.popleft()
             limit = cfg.official_requests_per_minute if official else cfg.requests_per_minute
-            if len(calls) >= limit:
+            if not official and limit == 0:
+                calls.clear()
+                return
+            if limit and len(calls) >= limit:
                 raise BudgetExhausted(calls[0] + 60 - current)
             if official and calls:
                 delay = max(0, cfg.official_min_interval_ms / 1000 - (current - calls[-1]))

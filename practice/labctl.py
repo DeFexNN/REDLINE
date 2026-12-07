@@ -138,22 +138,12 @@ def export_handout(config, password):
         "3. Натисни «Перевірити IP». Дочекайся результатів нижче.\n"
         "4. Біля сервісу натисни «Подивитися відповідь». Текст можна скопіювати.\n\n"
         "Щоб програма впізнавала та здавала навчальні флаги:\n"
-        "«Здача флагів» → «Підставити навчальні дані».\n"
+        "Введи адреси API й токен у «Здача флагів».\n"
         "Потім повернися до перевірки IP.\n"
         f"Другий суперник: {prefix}.32\n"
         "Очки: http://127.0.0.1:8811\n"
     )
     participant.chmod(0o600)
-    profile = PRIVATE / "participant-setup.json"
-    temporary = PRIVATE / "participant-setup.tmp"
-    temporary.write_text(json.dumps({
-        "round_url": f"http://{prefix}.10:8000/api/round",
-        "submit_url": f"http://{prefix}.10:8000/api/submit",
-        "token": config["token"],
-        "flag_pattern": r"LAB\{[A-F0-9]{32}\}",
-    }))
-    temporary.chmod(0o444)
-    temporary.replace(profile)
     host_key = (PRIVATE / "host-key.pub").read_text().strip()
     own = {
         "name": "Pocket Notes / own",

@@ -456,30 +456,11 @@ def round_layout(value):
 
 
 class SimpleSetup(BaseModel):
+    model_config = {"extra": "forbid"}
     round_url: str = Field(default="", max_length=2048)
     submit_url: str = Field(default="", max_length=2048)
     token: str = Field(default="", max_length=64)
     flag_pattern: str = Field(default="", max_length=500)
-    use_practice: bool = False
-
-
-def practice_profile():
-    import os
-    from pathlib import Path
-
-    path = os.getenv("CENTER_PRACTICE_PROFILE")
-    if not path:
-        return None
-    source = Path(path)
-    if source.stat().st_size > 16384:
-        raise ValueError("Навчальні дані завеликі")
-    return SimpleSetup.model_validate_json(source.read_text())
-
-
-@router.get("/simple-setup")
-def simple_setup_info(user=Depends(require("settings"))):
-    # Never return the training token through a readable settings endpoint.
-    return {"practice_available": practice_profile() is not None}
 
 
 @router.post("/connect")
@@ -489,10 +470,6 @@ async def simple_connect(body: SimpleSetup, user=Depends(require("settings"))):
 
     if runner.tasks or workflows.tasks or gate.active:
         raise HTTPException(409, "Зачекай, поки завершиться поточна перевірка")
-    if body.use_practice:
-        body = practice_profile()
-        if body is None:
-            raise HTTPException(404, "Навчальні дані доступні лише на полігоні")
     token = OrganizerToken(value=body.token) if body.token else None
     old = settings()
     addresses = await resolve_api(APILookup(urls=[body.round_url, body.submit_url]), user)

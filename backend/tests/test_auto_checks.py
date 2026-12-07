@@ -150,3 +150,45 @@ def test_stop_cancels_in_progress_library_check(captain, game_server, monkeypatc
     assert captain.post(f"/api/preparation/network/scans/{jid}/cancel").status_code == 200
     assert captain.get("/api/runs").json()[0]["status"] == "Cancelled"
     assert not runner.external_tasks
+
+
+def test_selection_does_not_stop_at_three_compatible_templates(monkeypatch):
+    entries = [
+        {"id": f"nuclei:{i}", "title": f"nginx check {i}", "kind": "template", "restricted": 0}
+        for i in range(8)
+    ]
+    monkeypatch.setattr(auto_checks.library, "search", lambda *a, **k: {"items": entries, "total": 8})
+    monkeypatch.setattr(
+        auto_checks.library, "read", lambda entry: {"text": yaml.safe_dump(template()), "truncated": False}
+    )
+    plans, skipped = auto_checks.select("nginx")
+    assert len(plans) == 8 and not skipped
+
+
+def test_all_matching_checks_respect_budget_and_next_scan_prioritizes_remainder(
+    captain, game_server, monkeypatch
+):
+    prepare(monkeypatch, game_server)
+    from center.config import save_settings, settings
+
+    cfg = settings()
+    cfg.requests_per_minute = 120
+    save_settings(cfg)
+    plans = []
+    for i in range(20):
+        data = template()
+        data["http"][0]["path"] = [f"{{{{BaseURL}}}}/check-{i}"]
+        plans.append(
+            {
+                "entry": {"id": f"nuclei:batch-{i}", "title": f"nginx {i}"},
+                "plan": auto_checks.compile_plan(yaml.safe_dump(data)),
+            }
+        )
+    monkeypatch.setattr(auto_checks, "select", lambda *a: (plans, []))
+    first = scan(captain, "127.0.0.2", check_services=True)["results"][0]["assessment"]
+    assert first["requests"] <= 16 and first["library_auto"]["eligible"] == 20
+    assert first["library_auto"]["tested"] > 3 and first["library_auto"]["deferred"] > 0
+    before = set(first["library_auto"]["completed"])
+    second = scan(captain, "127.0.0.2", check_services=True)["results"][0]["assessment"]
+    assert set(second["library_auto"]["completed"]) > before
+    assert second["requests"] <= 16

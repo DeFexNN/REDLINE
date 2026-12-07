@@ -94,11 +94,10 @@ services:
       arena: {ipv4_address: "${LAB_PREFIX}.20"}
 
   center:
-    image: adcc-center:practice
+    image: adcc-center:local
     build:
       context: ..
     environment:
-      CENTER_PRACTICE_PROFILE: /config/practice-setup.json
       CENTER_RPC_DIR: /rpc
       CENTER_RPC_VOLUME: redline-practice_script-rpc
       CENTER_COMPETITION_MODE: "1"
@@ -109,7 +108,6 @@ services:
       CENTER_DISCOVERY_OWN_HOSTS: "${LAB_PREFIX}.20"
     group_add: ["${LAB_DOCKER_GID}"]
     volumes:
-      - ./.state/private/participant-setup.json:/config/practice-setup.json:ro
       - center-data:/data
       - script-rpc:/rpc
       - /var/run/docker.sock:/var/run/docker.sock

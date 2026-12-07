@@ -840,10 +840,15 @@ export function ScriptStudio({
           <input
             type="checkbox"
             aria-label="Scoped network"
-            checked={!!quickOptions.network_enabled}
+            checked={
+              !!draft.extra.prepared_target_id || !!quickOptions.network_enabled
+            }
+            disabled={!!draft.extra.prepared_target_id}
             onChange={(e) => option("network_enabled", e.target.checked)}
           />
-          Scoped network / тільки дозволена ціль
+          {draft.extra.prepared_target_id
+            ? "Доступ до вибраного сервісу ввімкнено"
+            : "Scoped network / тільки дозволена ціль"}
         </label>
         <label>
           Timeout, s

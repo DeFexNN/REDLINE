@@ -565,9 +565,17 @@ async def run_script(did: int, body: RunOptions, user=Depends(require("scripts")
             raise HTTPException(404, "Script missing")
     from .security import allowed
 
-    if body.network_enabled and not allowed(user, "network"):
+    options = body.model_dump()
+    prepared = doc.body.get("prepared_target_id")
+    if (body.network_enabled or prepared) and not body.dry_run and not allowed(user, "network"):
         raise HTTPException(403, "Scoped network permission required")
-    rid = runner.launch(doc, body.model_dump())
+    if prepared and not body.dry_run:
+        from .preparation import scoped_target, target_url
+
+        target = scoped_target(int(prepared)).body
+        pinned = {**target, "url": target_url(target) if target["protocol"] in ("http", "https") else None}
+        options.update(network_enabled=True, preparation=True, target=pinned)
+    rid = runner.launch(doc, options)
     event("run", f"Script #{did}, execution #{rid}", user.name)
     return {"id": rid}
 

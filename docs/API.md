@@ -282,8 +282,7 @@ SDK використовує authenticated Unix socket з per-run token, HTTP GE
 
 TCP exchange збирає всі частини відповіді до EOF, ліміту `max_bytes`, 500 ms без нових даних або загального network timeout. Якщо дані вже надійшли, повертається отримана частина; timeout без жодного байта залишається помилкою. Це одноразовий обмін, без збереження TCP-сесії між викликами SDK.
 
-`GET /api/competition/simple-setup` reports whether the local practice profile is
-available, without returning its token. `POST /api/competition/connect` accepts
+`POST /api/competition/connect` accepts
 `round_url`, `submit_url`, optional `token` (reuse the encrypted saved token when
 empty) and optional `flag_pattern`. It preserves discovered game scope and protected
 addresses, resolves only the supplied API hosts and sends one exact official GET.
@@ -293,8 +292,50 @@ is submitted. Automatic submission requires all readiness checks, including a kn
 flag format. In simple mode only one explicit `accepted`/`rejected` status is recognized;
 ambiguous or unknown responses stop submission without an automatic retry.
 
-Practice-only `use_practice: true` loads the server-mounted participant profile.
-Production has no practice profile. Service assessments now attach `run_id` for a
+There is no training profile endpoint or `use_practice` option. Service assessments attach `run_id` for a
 bounded response receipt (32 KiB per response, 128 KiB total), including when no
 library check matches. Shared run output masks credentials and known flags; authorized
 flag operators can explicitly read the encrypted receipt through Grep Helper.
+
+Each newly executed built-in assessment method has `method_run_id`: an individual,
+credential-redacted encrypted request/response receipt. SQL comparison receipts
+include every actual comparison request. TCP receipts include the sent payload.
+`POST /api/preparation/methods/{run_id}/script` prepares an editable Python+SDK
+project for the recorded method, revalidates the target against current scope and
+protected hosts, and sends no traffic. Existing aggregate-only results require a
+new scan. Preparing a script does not run it or enable a campaign.
+
+Manual Run of a project with `prepared_target_id` now automatically uses a short-lived,
+target-pinned preparation capability. The endpoint revalidates current scope and the
+network permission before queueing; no official round is required for this bounded
+manual check. Dry runs retain no network capability. Scratch projects retain the
+explicit scoped-network option. Prepared projects display their enabled target access
+in Script Studio; the checkbox cannot silently disable required SDK access.
+
+HTTP discovery records now include `technologies`: product, version, source header or
+meta-generator, and literal evidence. Server and runtime versions are separated;
+missing versions remain unknown. These are observed claims, not verified vulnerability
+versions. Library selection considers up to five observed products, prioritizes the
+observed version and evaluates supported declarative checks beyond the former cap
+of three. Source paging is capped at 200 initial entries/product and YAML selection
+has a two-second budget/product; unsupported code remains manual. Actual network
+requests remain capped at 16/service and the configured global rate budget.
+
+`assessment.library_auto` includes eligible/tested/deferred/completed/products/message.
+Repeated checks prioritize previously deferred template IDs; completed template IDs
+are retained until all currently eligible templates have been covered. Service queues
+also prioritize incomplete services. Negative findings are collapsed in the UI and
+labeled as missing evidence rather than exploit failure.
+
+`requests_per_minute=0` disables only the rolling minute budget for game-service
+requests; nonzero values retain the existing behavior. The official API budget is
+separate and cannot be disabled through this setting. Zero-budget mode does not
+accumulate timestamps. The external training center has this setting enabled;
+other centers retain their saved settings.
+
+
+Minute quotas default to zero for game and official API requests. Both existing
+installed centers have these saved values set to zero. Official request spacing,
+scopes, response sizes and per-run bounds are independent. The application has only
+normal live operation: no practice-profile endpoint, button, mount or automatic
+training credentials. Standalone lab services and user data are preserved.

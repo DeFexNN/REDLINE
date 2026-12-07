@@ -21,7 +21,7 @@ from .network import BudgetExhausted, gate
 from .preparation import matched_scripts, relative_http_path, scoped_target, target_url
 from .redaction import redact
 from .runner import runner
-from .security import decrypt
+from .security import decrypt, encrypt
 
 MAX_REQUESTS = 16
 MAX_CUSTOM_POCS = 3
@@ -112,6 +112,8 @@ class Probe:
         self.flags_new = 0
         self.observations = {}
         self.captured = ""
+        self.exchanges = []
+        self.reported = 0
 
     def capture(self, heading, data):
         # Keep a bounded receipt even when no template or flag matches.
@@ -136,6 +138,16 @@ class Probe:
         self.requests += 1
         response = await gate.details("GET", target_url(target, relative_http_path(path)))
         self.observations[path] = response
+        self.exchanges.append(
+            (
+                {"path": path},
+                redact(
+                    f"GET {target_url(target, path)} — HTTP {response.status}\n"
+                    + response.data[:32768].decode(errors="replace"),
+                    flags=False,
+                ),
+            )
+        )
         self.capture(f"GET {path} — HTTP {response.status}", response.data)
         self.collect(response.data)
         return response
@@ -147,6 +159,12 @@ class Probe:
         target = self.target()
         self.requests += 1
         data = await gate.tcp_exchange(target["host"], target["port"], payload, 8192)
+        self.exchanges.append(
+            (
+                {"payload": payload.decode("utf-8", errors="replace")},
+                redact("TCP → " + repr(payload) + "\n" + data.decode(errors="replace"), flags=False),
+            )
+        )
         self.capture("TCP — відповідь сервісу", data)
         self.collect(data)
         return data
@@ -385,6 +403,9 @@ async def assess(item, job_id, publish, collect_flags=False):
     item["assessment"] = state
     if target:
         item["target_id"] = target.id
+        item["library_completed"] = (
+            target.body.get("assessment", {}).get("library_auto", {}).get("completed", [])
+        )
 
     def save():
         if target:
@@ -395,6 +416,26 @@ async def assess(item, job_id, publish, collect_flags=False):
         publish()
 
     def report(value):
+        if probe and len(probe.exchanges) > probe.reported:
+            exchanges = probe.exchanges[probe.reported :]
+            probe.reported = len(probe.exchanges)
+            with DB.begin() as db:
+                receipt = Run(document_id=target.id, status="Succeeded", ended=now())
+                db.add(receipt)
+                db.flush()
+                rid = receipt.id
+                db.add(
+                    Document(
+                        kind="method-replay",
+                        name=str(rid),
+                        body={
+                            "target_id": target.id,
+                            "ciphertext": encrypt(json.dumps([entry[0] for entry in exchanges])),
+                        },
+                    )
+                )
+            runner.record(rid, "output", "\n\n".join(entry[1] for entry in exchanges), [], True)
+            value.update(method_run_id=rid)
         state["checks"] = [c for c in state["checks"] if c["id"] != value["id"]] + [value]
         save()
 
@@ -441,7 +482,7 @@ async def assess(item, job_id, publish, collect_flags=False):
             from .auto_checks import run_checks
 
             state["library_auto"] = await run_checks(
-                probe, item, report, check, min(3, MAX_REQUESTS - probe.requests)
+                probe, item, report, check, MAX_REQUESTS - probe.requests
             )
             save()
             bridge.leases.pop(key, None)

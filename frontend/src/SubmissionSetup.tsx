@@ -11,10 +11,6 @@ export function SubmissionSetup() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const loaded = useRef(false);
-  const { data: profile } = useQuery<any>({
-    queryKey: ["simple-setup"],
-    queryFn: () => api("/competition/simple-setup"),
-  });
   const { data: saved } = useQuery<any>({
     queryKey: ["settings"],
     queryFn: () => api("/settings"),
@@ -35,23 +31,17 @@ export function SubmissionSetup() {
     setSubmitURL(url(saved.endpoints.submit));
     setPattern(saved.flag_pattern);
   }, [saved]);
-  const connect = (practice = false) =>
+  const connect = () =>
     action(async () => {
       setBusy(true);
       setMessage("");
       try {
-        const result = await api(
-          "/competition/connect",
-          "POST",
-          practice
-            ? { use_practice: true }
-            : {
-                round_url: roundURL.trim(),
-                submit_url: submitURL.trim(),
-                token,
-                flag_pattern: pattern,
-              },
-        );
+        const result = await api("/competition/connect", "POST", {
+          round_url: roundURL.trim(),
+          submit_url: submitURL.trim(),
+          token,
+          flag_pattern: pattern,
+        });
         setToken("");
         if (result.round_url) setRoundURL(result.round_url);
         if (result.submit_url) setSubmitURL(result.submit_url);
@@ -75,11 +65,6 @@ export function SubmissionSetup() {
           Для перевірки IP ці поля не потрібні. Заповни їх, коли організатор
           дасть адреси для здачі флагів.
         </p>
-        {profile?.practice_available && (
-          <Button kind="primary" disabled={busy} onClick={() => connect(true)}>
-            Підставити навчальні дані
-          </Button>
-        )}
         <label>
           Адреса раунду (GET)
           <input

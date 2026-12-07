@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Radar, Square } from "lucide-react";
 import { api } from "./api";
 import { action, Badge, Button, qc } from "./ui";
+import { MethodResult } from "./MethodResult";
 import { RunAnswer } from "./RunAnswer";
 import { LibraryEntry } from "./ScriptLibrary";
 
@@ -58,7 +59,7 @@ export function NetworkDiscovery({
   const checkLabels: Record<string, string> = {
     Confirmed: "Спрацювало",
     Matched: "Знайдено ознаку",
-    NotConfirmed: "Не спрацювало",
+    NotConfirmed: "Ознаку не знайдено",
     Inconclusive: "Результат неясний",
     Unsupported: "Готового способу немає",
     Skipped: "Пропущено",
@@ -247,9 +248,38 @@ export function NetworkDiscovery({
                           : result.protocol.toUpperCase()}
                       </td>
                       <td>
-                        {result.title ||
-                          result.banner ||
-                          "TCP-з'єднання прийняте"}
+                        {result.title ? (
+                          <p>Сторінка: {result.title}</p>
+                        ) : (
+                          result.banner || "TCP-з'єднання прийняте"
+                        )}
+                        {result.product && (
+                          <p>
+                            <strong>
+                              {result.technologies?.[0]?.source === "server"
+                                ? "HTTP-сервер: "
+                                : "ПЗ у відповіді: "}
+                              {result.product}{" "}
+                              {result.version || "— версію не показує"}
+                            </strong>
+                          </p>
+                        )}
+                        {!!result.technologies?.length && (
+                          <details>
+                            <summary>Як визначено сервіс і версії</summary>
+                            {result.technologies.map((tech: any) => (
+                              <p key={tech.product}>
+                                {tech.product}:{" "}
+                                {tech.version || "версія невідома"} ·{" "}
+                                {tech.source}: <code>{tech.evidence}</code>
+                              </p>
+                            ))}
+                            <p>
+                              Це дані, які повідомив сервіс. Вони ще не доводять
+                              наявність вразливості.
+                            </p>
+                          </details>
+                        )}
                       </td>
                       {state.check_services && (
                         <td>
@@ -273,35 +303,66 @@ export function NetworkDiscovery({
                           )}
                           <details open={!simple}>
                             <summary>Що саме перевірено</summary>
-                            {result.assessment?.checks?.map((check: any) => (
-                              <div key={check.id}>
-                                <Badge
-                                  tone={
-                                    check.state === "Confirmed"
-                                      ? "green"
-                                      : "amber"
+                            {result.assessment?.checks
+                              ?.filter((c: any) => c.state !== "NotConfirmed")
+                              .map((check: any) => (
+                                <MethodResult
+                                  key={check.id}
+                                  check={check}
+                                  label={
+                                    checkLabels[check.state] || "Не завершено"
                                   }
-                                >
-                                  {checkLabels[check.state] || "Не завершено"}
-                                </Badge>{" "}
-                                {check.name}
-                                <br />
-                                <small>{check.detail}</small>
-                                {check.run_id && (
-                                  <RunAnswer
-                                    key={check.run_id}
-                                    runId={check.run_id}
-                                    scriptId={check.script_id}
-                                  />
-                                )}
-                              </div>
-                            ))}
+                                />
+                              ))}
+                            {!!result.assessment?.checks?.some(
+                              (c: any) => c.state === "NotConfirmed",
+                            ) && (
+                              <details>
+                                <summary>
+                                  Без знайденої ознаки (
+                                  {
+                                    result.assessment.checks.filter(
+                                      (c: any) => c.state === "NotConfirmed",
+                                    ).length
+                                  }
+                                  )
+                                </summary>
+                                {result.assessment.checks
+                                  .filter(
+                                    (c: any) => c.state === "NotConfirmed",
+                                  )
+                                  .map((check: any) => (
+                                    <MethodResult
+                                      key={check.id}
+                                      check={check}
+                                      label={checkLabels[check.state]}
+                                    />
+                                  ))}
+                              </details>
+                            )}
                             {result.assessment?.library_auto && (
                               <details>
                                 <summary>
                                   Автоматично перевірено з бібліотеки:{" "}
                                   {result.assessment.library_auto.tested}
                                 </summary>
+                                <p>{result.assessment.library_auto.message}</p>
+                                <p>
+                                  Сумісних:{" "}
+                                  {result.assessment.library_auto.eligible ??
+                                    "—"}
+                                  ; виконано:{" "}
+                                  {result.assessment.library_auto.tested};
+                                  відкладено через ліміт:{" "}
+                                  {result.assessment.library_auto.deferred || 0}
+                                  .
+                                </p>
+                                {!!result.assessment.library_auto.deferred && (
+                                  <p>
+                                    Повтори перевірку IP, щоб першими виконалися
+                                    відкладені перевірки.
+                                  </p>
+                                )}
                                 {result.assessment.library_auto.skipped.map(
                                   (entry: any) => (
                                     <p key={entry.id}>

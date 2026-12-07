@@ -223,3 +223,48 @@ def test_bounded_reply_never_exposes_a_truncated_private_key(captain):
     assert "PRIVATE_MATERIAL" not in probe.captured
     assert "[PRIVATE KEY REDACTED]" in probe.captured
     assert len(probe.captured) <= 131072
+
+
+def test_each_method_has_its_own_reply_and_editable_scoped_script(captain, game_server, monkeypatch):
+    prepare(monkeypatch, game_server)
+    job = scan(captain, "127.0.0.2", check_services=True)
+    checks = job["results"][0]["assessment"]["checks"]
+    method = next(c for c in checks if c["id"] == "flag:/flag")
+    rid = method["method_run_id"]
+    reply = captain.get(f"/api/grep-helper/runs/{rid}/stdout").json()["output"]
+    assert "GET http://127.0.0.2:" in reply and "/flag — HTTP" in reply
+    assert "GET /.git/config" not in reply
+    before = list(game_server.calls)
+    response = captain.post(f"/api/preparation/methods/{rid}/script")
+    assert response.status_code == 200, response.text
+    script = response.json()
+    compile(script["body"]["files"]["main.py"], "main.py", "exec")
+    assert "127.0.0.2" in script["body"]["code"] and "/flag" in script["body"]["code"]
+    assert game_server.calls == before  # preparing a script sends no requests
+    cfg = settings()
+    cfg.protected_cidrs = ["127.0.0.2/32"]
+    save_settings(cfg)
+    assert captain.post(f"/api/preparation/methods/{rid}/script").status_code >= 400
+
+
+@pytest.mark.skipif(not image_available("python"), reason="Python worker unavailable")
+def test_manual_method_replay_runs_with_default_options_without_official_clock(
+    captain, game_server, monkeypatch
+):
+    from test_runner import wait_run
+
+    prepare(monkeypatch, game_server)
+    job = scan(captain, "127.0.0.2", check_services=True)
+    method = next(c for c in job["results"][0]["assessment"]["checks"] if c["id"] == "flag:/flag")
+    script = captain.post(f"/api/preparation/methods/{method['method_run_id']}/script").json()
+    for options in ({}, {"network_enabled": False}):
+        response = captain.post(f"/api/scripts/{script['id']}/run", json=options)
+        assert response.status_code == 200, response.text
+        run = wait_run(captain, response.json()["id"])
+        assert run["status"] == "Succeeded", run
+        assert "HTTP 200" in run["output"] and "RequestDenied" not in run["error"]
+    assert not settings().auto_submit and not settings().api_verified
+    cfg = settings()
+    cfg.protected_cidrs = ["127.0.0.2/32"]
+    save_settings(cfg)
+    assert captain.post(f"/api/scripts/{script['id']}/run", json={}).status_code >= 400

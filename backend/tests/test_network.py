@@ -188,3 +188,41 @@ def test_request_template_and_response_mapping(captain, mock_server):
     assert captain.post("/api/api/sync").json()["scoreboard"]
     captain.post("/api/flags", json={"values": ["LIVE-123"]})
     assert captain.post("/api/flags/submit").json()[0]["status"] == "Accepted"
+
+
+def test_game_minute_limit_can_be_disabled_without_disabling_official_limit():
+    import asyncio
+
+    from center.config import Settings
+    from center.network import BudgetExhausted, Gate
+
+    async def exercise():
+        cfg = Settings(requests_per_minute=0, official_requests_per_minute=1)
+        gate = Gate()
+        for _ in range(500):
+            await gate.reserve(cfg)
+        assert not gate.calls
+        await gate.reserve(cfg, official=True)
+        with pytest.raises(BudgetExhausted):
+            await gate.reserve(cfg, official=True)
+
+    asyncio.run(exercise())
+
+
+def test_default_minute_quotas_are_off_for_both_request_classes():
+    import asyncio
+
+    from center.config import Settings
+    from center.network import Gate
+
+    async def exercise():
+        cfg = Settings()
+        assert cfg.requests_per_minute == cfg.official_requests_per_minute == 0
+        gate = Gate()
+        for _ in range(500):
+            await gate.reserve(cfg)
+        await gate.reserve(cfg, official=True)
+        await gate.reserve(cfg, official=True)
+        assert len(gate.api_calls) == 2
+
+    asyncio.run(exercise())

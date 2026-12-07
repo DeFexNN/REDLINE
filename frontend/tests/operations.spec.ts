@@ -624,6 +624,10 @@ test("successful script without a flag: view, copy and open its code", async ({
   await expect(page.locator(".network-scan-result tbody")).toContainText(
     "Test service",
   );
+  await page
+    .locator(".method-result summary")
+    .filter({ hasText: script.name })
+    .click();
   await expect(
     page.getByRole("button", { name: "Подивитися відповідь" }),
   ).toBeVisible();
@@ -784,6 +788,10 @@ test("operator starts with just an IP and shows the service reply without API se
   await expect(scanner.locator(".network-scan-result")).toContainText(
     "Далі: біля сервісу",
   );
+  await expect(scanner.locator(".network-scan-result")).toContainText(
+    "HTTP-сервер: nginx 1.24.0",
+  );
+
   await scanner
     .getByRole("button", { name: "Подивитися відповідь", exact: true })
     .first()
@@ -797,9 +805,44 @@ test("operator starts with just an IP and shows the service reply without API se
   expect(
     (await (await page.request.get("/api/settings")).json()).auto_submit,
   ).toBe(false);
-  await page.route("**/api/competition/simple-setup", (route) =>
-    route.fulfill({ json: { practice_available: true } }),
+  await scanner
+    .getByText("Що саме перевірено", { exact: true })
+    .first()
+    .click();
+  await scanner
+    .getByText(/Без знайденої ознаки/)
+    .first()
+    .click();
+  const method = scanner
+    .locator(".method-result")
+    .filter({ hasText: "Відкриті налаштування проєкту" })
+    .first();
+  await method.locator("summary").click();
+  await method
+    .getByRole("button", { name: "Подивитися відповідь", exact: true })
+    .click();
+  await expect(method.locator("textarea")).toHaveValue(
+    /GET http:.*\/\.git\/config/s,
   );
+  await method
+    .getByRole("button", { name: "Змінити й спробувати самому", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Run Ctrl" })).toBeVisible();
+  await expect(
+    page.getByLabel("Scoped network", { exact: true }),
+  ).toBeChecked();
+  await expect(
+    page.getByLabel("Scoped network", { exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Run Ctrl" }).click();
+  await expect(page.locator(".terminal-head")).toContainText("Succeeded", {
+    timeout: 15000,
+  });
+
+  await page
+    .getByRole("button", { name: "Режим оператора", exact: true })
+    .click();
+
   let connected: any = null;
   await page.route("**/api/competition/connect", async (route) => {
     connected = route.request().postDataJSON();
@@ -807,7 +850,7 @@ test("operator starts with just an IP and shows the service reply without API se
       json: {
         saved: true,
         activated: false,
-        message: "Навчальні дані збережено",
+        message: "Дані збережено",
         round_url: "http://127.0.0.1:8878/published-round",
         submit_url: "http://127.0.0.1:8878/published-submit",
       },
@@ -818,13 +861,24 @@ test("operator starts with just an IP and shows the service reply without API se
   await expect(
     page.getByLabel("Round mapping round", { exact: true }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", {
+      name: "Підставити навчальні дані",
+      exact: true,
+    }),
+  ).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Підставити навчальні дані", exact: true })
+    .getByLabel("Адреса раунду (GET)")
+    .fill("http://127.0.0.1:8878/published-round");
+  await page
+    .getByLabel("Адреса здачі флагів (POST)")
+    .fill("http://127.0.0.1:8878/published-submit");
+  await page
+    .getByRole("button", { name: "Підключити здачу флагів", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText(
-    "Навчальні дані збережено",
-  );
-  expect(connected).toEqual({ use_practice: true });
+  await expect(page.locator("p[role=status]")).toContainText("Дані збережено");
+  expect(connected.round_url).toBe("http://127.0.0.1:8878/published-round");
+  expect(connected).not.toHaveProperty("use_practice");
   await expect(page.getByLabel("Адреса раунду (GET)")).toHaveValue(
     "http://127.0.0.1:8878/published-round",
   );

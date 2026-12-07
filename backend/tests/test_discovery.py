@@ -385,3 +385,58 @@ async def test_fingerprint_fragmented_http_and_self_signed_https(tmp_path, secur
     finally:
         server.close()
         await server.wait_closed()
+
+
+def test_fixed_demo_ports_never_expand_to_organizer_ports(captain, monkeypatch):
+    import json
+
+    from center import discovery
+
+    monkeypatch.setenv("CENTER_DISCOVERY_PORT_SCOPE", json.dumps({"192.168.0.178": [10001, 10002]}))
+    called = []
+
+    async def capture(body, cfg):
+        called.append(body.ports)
+        raise ValueError("Stopped before network")
+
+    monkeypatch.setattr(discovery, "exclusions", capture)
+    result = captain.post("/api/preparation/network/scan", json={"scope": "192.168.0.178"})
+    assert result.status_code >= 400 and called == ["10001,10002"]
+    called.clear()
+    result = captain.post(
+        "/api/preparation/network/scan", json={"scope": "192.168.0.178", "ports": "8000,9000"}
+    )
+    assert result.status_code >= 400 and not called
+
+
+def test_fixed_demo_trims_wide_range_before_any_network_access(captain, monkeypatch):
+    import json
+
+    from center import discovery
+
+    monkeypatch.setenv("CENTER_DISCOVERY_PORT_SCOPE", json.dumps({"192.168.0.178": [10001, 10002, 11001]}))
+    called = []
+
+    async def capture(body, cfg):
+        called.append(body.ports)
+        raise ValueError("Stopped before network")
+
+    monkeypatch.setattr(discovery, "exclusions", capture)
+    result = captain.post(
+        "/api/preparation/network/scan", json={"scope": "192.168.0.178", "ports": "10000-11000"}
+    )
+    assert result.status_code >= 400 and called == ["10001,10002"]
+
+
+def test_unreachable_container_is_reported_as_a_network_problem(monkeypatch):
+    import asyncio
+    import errno
+
+    from center import discovery
+
+    async def unreachable(*args, **kwargs):
+        raise OSError(errno.ENETUNREACH, "Network unreachable")
+
+    monkeypatch.setattr(discovery.gate, "discovery_connection", unreachable)
+    with pytest.raises(ValueError, match="мережевого доступу"):
+        asyncio.run(discovery.Inventory(["192.168.0.178"], [], [10001]).probe("192.168.0.178", 10001))

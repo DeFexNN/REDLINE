@@ -79,7 +79,7 @@ class Settings(BaseModel):
     protected_cidrs: list[str] = []
     official_origins: list[str] = []
     official_cidrs: list[str] = []
-    official_requests_per_minute: int = Field(default=120, ge=1, le=300)
+    official_requests_per_minute: int = Field(default=0, ge=0, le=300)
     official_min_interval_ms: int = Field(default=100, ge=50, le=5000)
     network_requests_per_run: int = Field(default=30, ge=1, le=120)
     api_timestamp_unit: Literal["seconds", "milliseconds", "iso8601"] = "seconds"
@@ -90,7 +90,7 @@ class Settings(BaseModel):
     token_secret: str = ""
     auth_header: str = Field(default="Authorization", pattern=r"^[A-Za-z][A-Za-z0-9-]{0,63}$")
     timeout: int = Field(default=5, ge=1, le=20)
-    requests_per_minute: int = Field(default=30, ge=1, le=120)
+    requests_per_minute: int = Field(default=0, ge=0, le=120)
     endpoints: dict[str, Endpoint] = {}
     docs_url: str = ""
     ai_enabled: bool = False

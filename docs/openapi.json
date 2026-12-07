@@ -2122,22 +2122,6 @@
         }
       }
     },
-    "/api/competition/simple-setup": {
-      "get": {
-        "summary": "Simple Setup Info",
-        "operationId": "simple_setup_info_api_competition_simple_setup_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/competition/connect": {
       "post": {
         "summary": "Simple Connect",
@@ -2917,6 +2901,44 @@
               "type": "integer",
               "default": 0,
               "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/preparation/methods/{rid}/script": {
+      "post": {
+        "summary": "Method Script",
+        "description": "Prepare the observed method for editing. Never executes it.",
+        "operationId": "method_script_api_preparation_methods__rid__script_post",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rid"
             }
           }
         ],
@@ -5100,9 +5122,9 @@
           "official_requests_per_minute": {
             "type": "integer",
             "maximum": 300.0,
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Official Requests Per Minute",
-            "default": 120
+            "default": 0
           },
           "official_min_interval_ms": {
             "type": "integer",
@@ -5180,9 +5202,9 @@
           "requests_per_minute": {
             "type": "integer",
             "maximum": 120.0,
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Requests Per Minute",
-            "default": 30
+            "default": 0
           },
           "endpoints": {
             "additionalProperties": {
@@ -5288,13 +5310,9 @@
             "maxLength": 500,
             "title": "Flag Pattern",
             "default": ""
-          },
-          "use_practice": {
-            "type": "boolean",
-            "title": "Use Practice",
-            "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "SimpleSetup"
       },

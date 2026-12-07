@@ -3,6 +3,7 @@
 import asyncio
 import errno
 import ipaddress
+import json
 import os
 import re
 import socket
@@ -149,7 +150,10 @@ async def fingerprint(host, port, permit):
                 text = banner.decode("utf-8", errors="replace")
                 result["banner"] = redact(re.sub(r"[\x00-\x1f\x7f]", " ", text))[:200]
                 if banner.startswith(b"SSH-"):
-                    result.update(purpose="ssh", product="SSH")
+                    match = re.search(r"(OpenSSH|Dropbear)[_/]([A-Za-z0-9.+-]+)", text, re.I)
+                    result.update(
+                        purpose="ssh", product=match[1] if match else "SSH", version=match[2] if match else ""
+                    )
                 return result
             host_header = f"[{host}]" if ":" in host else host
             request = f"GET / HTTP/1.0\r\nHost: {host_header}:{port}\r\nConnection: close\r\n\r\n".encode()
@@ -181,16 +185,18 @@ async def fingerprint(host, port, permit):
                     data = b""
                 if data.startswith(b"HTTP/"):
                     headers, _, content = data.partition(b"\r\n\r\n")
-                    server = re.search(rb"(?im)^server:\s*([^\r\n]+)", headers)
-                    banner = server.group(1).decode(errors="replace").strip() if server else ""
-                    title = re.search(rb"<title[^>]*>(.{0,200}?)</title>", content, re.I | re.S)
-                    product, _, version = banner.partition("/")
+                    from .fingerprinting import http_identity
+
+                    identity = http_identity(headers, content)
+                    result.update(protocol="https" if secure else "http")
+                    identity["technologies"] = [
+                        {k: redact(v) for k, v in tech.items()} for tech in identity["technologies"]
+                    ]
                     result.update(
-                        protocol="https" if secure else "http",
-                        product=redact(product.strip())[:120],
-                        version=redact(version.strip())[:80],
-                        banner=redact(banner)[:200],
-                        title=redact(title.group(1).decode(errors="replace")) if title else "",
+                        {
+                            key: redact(value) if isinstance(value, str) else value
+                            for key, value in identity.items()
+                        }
                     )
                     return result
     except (OSError, TimeoutError, ValueError):
@@ -230,6 +236,10 @@ class Inventory:
             if len(self.open) >= MAX_OPEN_PORTS:
                 self.capped = True
         except OSError as exc:
+            if exc.errno == errno.ENETUNREACH:
+                raise ValueError(
+                    "REDLINE не має мережевого доступу до полігона. Перевір підключення контейнера."
+                ) from exc
             if exc.errno == errno.ECONNREFUSED:
                 self.alive.add(host)
         except TimeoutError:
@@ -377,6 +387,20 @@ async def start(body: ScanInput, user=Depends(require("settings"))):
     if tasks:
         raise HTTPException(409, "Сканування вже триває")
     requested = expand_scope(body.scope)
+    port_scope = json.loads(os.getenv("CENTER_DISCOVERY_PORT_SCOPE", "{}"))
+    restricted = [host for host in requested if host in port_scope]
+    if restricted:
+        if len(requested) != 1:
+            raise ValueError("Цей полігон перевіряй окремо за одним IP")
+        permitted = parse_ports(",".join(str(port) for port in port_scope[requested[0]]))
+        chosen = (
+            tuple(port for port in parse_ports(body.ports) if port in permitted)
+            if body.ports.strip()
+            else permitted
+        )
+        if not chosen:
+            raise ValueError("У цьому діапазоні немає виданих портів сервісів")
+        body = body.model_copy(update={"ports": ",".join(map(str, chosen))})
     ports = parse_ports(body.ports)
     excluded, api_ips = await exclusions(body, settings())
     if settings().emergency:
@@ -480,7 +504,22 @@ async def start(body: ScanInput, user=Depends(require("settings"))):
                         publish()
                         try:
                             async with asyncio.timeout(ASSESS_SECONDS):
-                                for item in inventory.open.values():
+                                with DB() as db:
+                                    previous = {
+                                        (d.body.get("host"), d.body.get("port")): d.body.get("assessment", {})
+                                        for d in db.scalars(
+                                            select(Document).where(Document.kind == "targets")
+                                        )
+                                    }
+                                queue = sorted(
+                                    inventory.open.values(),
+                                    key=lambda item: (
+                                        previous.get((item["host"], item["port"]), {}).get("status")
+                                        == "Complete",
+                                        previous.get((item["host"], item["port"]), {}).get("ended", 0),
+                                    ),
+                                )
+                                for item in queue:
                                     if settings().emergency:
                                         raise asyncio.CancelledError
                                     await assess(item, jid, publish, collect_flags=True)

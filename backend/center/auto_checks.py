@@ -3,16 +3,18 @@
 import asyncio
 import json
 import re
+import time
 
 import regex
 import yaml
 
 from . import library
-from .db import DB, Run, now
+from .db import DB, Document, Run, now
 from .network import BudgetExhausted
 from .preparation import scoped_target, target_url
 from .redaction import redact
 from .runner import runner
+from .security import encrypt
 
 DENIED = re.compile(
     r"(?i)(?:^|/)(?:reboot|shutdown|reset|restart|delete|remove|purge|logout|install|setup|restore|upload|update|exec|execute|run|stop|start|kill)(?:/|$)"
@@ -164,22 +166,42 @@ def matched(plan, response):
     return evidence and (all(results) if plan["condition"] == "and" else any(results))
 
 
-def select(product, title=""):
+def select(product, title="", version=""):
     if not product or len(product.strip()) < 3:
         return [], []
-    rows = library.search(product, source="nuclei", limit=50)["items"]
+    rows = []
+    for offset in range(0, 200, 50):
+        page = library.search(product, source="nuclei", offset=offset, limit=50)
+        rows.extend(page["items"])
+        if offset + 50 >= page.get("total", len(page["items"])):
+            break
     if product.casefold() == "apache":
         preferred = (
             library.search("Apache HTTP", source="nuclei", limit=30)["items"]
             + library.search("Apache Default", source="nuclei", limit=20)["items"]
         )
-        rows = list({row["id"]: row for row in preferred + rows}.values())[:70]
+        rows = list({row["id"]: row for row in preferred + rows}.values())[:200]
+
+    if version:
+        exact = library.search(product + " " + version, source="nuclei", limit=50)["items"]
+        rows = list({row["id"]: row for row in exact + rows}.values())
+        rows.sort(key=lambda row: version not in row["title"])
 
     def normalize(s):
         return " " + re.sub(r"[^a-z0-9]+", " ", s.casefold()).strip() + " "
 
     plans, skipped = [], []
+    deadline = time.monotonic() + 2
     for row in rows:
+        if time.monotonic() > deadline:
+            skipped.append(
+                {
+                    "id": "selection-budget",
+                    "title": "Підбір бібліотеки",
+                    "reason": "Досягнуто ліміт часу підбору; частину описів ще не переглянуто",
+                }
+            )
+            break
         if row["kind"] != "template" or normalize(product) not in normalize(row["title"]):
             continue
         try:
@@ -202,10 +224,8 @@ def select(product, title=""):
             if original.get("truncated"):
                 raise ValueError("Опис завеликий")
             plans.append({"entry": row, "plan": compile_plan(original["text"])})
-            if len(plans) == 3:
-                break
         except (ValueError, OSError) as exc:
-            if len(skipped) < 5:
+            if len(skipped) < 50:
                 skipped.append({"id": row["id"], "title": row["title"], "reason": str(exc)[:180]})
     return plans, skipped
 
@@ -213,12 +233,30 @@ def select(product, title=""):
 async def run_checks(probe, item, report, make_check, budget):
     if item["protocol"] not in ("http", "https"):
         return {"tested": 0, "skipped": []}
-    plans, skipped = select(item.get("product", ""), item.get("title", ""))
+    products = list(
+        dict.fromkeys([item.get("product", "")] + [tech["product"] for tech in item.get("technologies", [])])
+    )
+    plans, skipped = [], []
+    for product in products[:5]:
+        version = next(
+            (t.get("version", "") for t in item.get("technologies", []) if t["product"] == product),
+            item.get("version", "") if product == item.get("product") else "",
+        )
+        selected, rejected = select(product, item.get("title", ""), version)
+        plans.extend(selected)
+        skipped.extend(rejected)
+    plans = list({p["entry"]["id"]: p for p in plans}.values())
+    completed = set(item.get("library_completed", []))
+    if {p["entry"]["id"] for p in plans}.issubset(completed):
+        completed.clear()
+    plans.sort(key=lambda p: p["entry"]["id"] in completed)
+    deferred = 0
     tested = 0
     for selected in plans:
         entry, plan = selected["entry"], selected["plan"]
         needed = sum(path not in probe.observations for path in plan["paths"])
         if needed > budget:
+            deferred += 1
             skipped.append(
                 {"id": entry["id"], "title": entry["title"], "reason": "Досить запитів на цей раз"}
             )
@@ -261,7 +299,19 @@ async def run_checks(probe, item, report, make_check, budget):
                 )
                 runner.record(rid, "output", redact(output, flags=False), [], True)
                 result = matched(plan, response) or result
+            with DB.begin() as db:
+                db.add(
+                    Document(
+                        kind="method-replay",
+                        name=str(rid),
+                        body={
+                            "target_id": target.id,
+                            "ciphertext": encrypt(json.dumps([{"path": path} for path in plan["paths"]])),
+                        },
+                    )
+                )
             tested += 1
+            completed.add(entry["id"])
             detail = (
                 "Знайдено ознаку з опису перевірки. Це ще не доказ отримання доступу."
                 if result
@@ -275,6 +325,7 @@ async def run_checks(probe, item, report, make_check, budget):
                     detail,
                     run_id=rid,
                     library_id=entry["id"],
+                    method_run_id=rid,
                 )
             )
         except asyncio.CancelledError:
@@ -299,4 +350,14 @@ async def run_checks(probe, item, report, make_check, budget):
                     now(),
                     0 if status == "Succeeded" else 1,
                 )
-    return {"tested": tested, "skipped": skipped}
+    return {
+        "tested": tested,
+        "eligible": len(plans),
+        "completed": sorted(completed)[:1000],
+        "deferred": deferred,
+        "products": [p for p in products if p],
+        "skipped": skipped,
+        "message": "Сумісних автоматичних перевірок у бібліотеці немає"
+        if not plans
+        else "Виконано сумісні перевірки в межах ліміту запитів",
+    }

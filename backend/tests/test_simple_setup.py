@@ -90,16 +90,9 @@ def test_unknown_clock_and_missing_flag_format_keep_submission_off(captain, monk
     assert "налаштування" in result.json()["message"]
 
 
-def test_training_profile_is_not_exposed(captain, monkeypatch, tmp_path):
-    monkeypatch.delenv("CENTER_PRACTICE_PROFILE", raising=False)
-    assert not captain.get("/api/competition/simple-setup").json()["practice_available"]
-    assert captain.post("/api/competition/connect", json={"use_practice": True}).status_code == 404
-    profile = tmp_path / "training.json"
-    profile.write_text(json.dumps({"token": "Y" * 64, "round_url": "http://127.0.0.1/round"}))
-    monkeypatch.setenv("CENTER_PRACTICE_PROFILE", str(profile))
-    result = captain.get("/api/competition/simple-setup")
-    assert result.json() == {"practice_available": True}
-    assert "Y" * 64 not in result.text
+def test_removed_training_profile_cannot_be_enabled(captain):
+    assert captain.get("/api/competition/simple-setup").status_code == 404
+    assert captain.post("/api/competition/connect", json={"use_practice": True}).status_code == 422
 
 
 @pytest.mark.parametrize(
