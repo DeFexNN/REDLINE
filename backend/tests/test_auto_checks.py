@@ -139,9 +139,13 @@ def test_stop_cancels_in_progress_library_check(captain, game_server, monkeypatc
     entry = {"id": "nuclei:slow", "title": "nginx slow", "kind": "template"}
     monkeypatch.setattr(auto_checks, "select", lambda *args: ([{"entry": entry, "plan": plan}], []))
 
-    async def slow(*args):
-        entered.set()
-        await asyncio.sleep(60)
+    cached = Probe.cached_http
+
+    async def slow(self, path):
+        if path == "/known-check":
+            entered.set()
+            await asyncio.sleep(60)
+        return await cached(self, path)
 
     monkeypatch.setattr(Probe, "cached_http", slow)
     reply = captain.post("/api/preparation/network/scan", json={"scope": "127.0.0.2", "check_services": True})
@@ -172,10 +176,10 @@ def test_all_matching_checks_respect_budget_and_next_scan_prioritizes_remainder(
     from center.config import save_settings, settings
 
     cfg = settings()
-    cfg.requests_per_minute = 120
+    cfg.requests_per_minute = 0
     save_settings(cfg)
     plans = []
-    for i in range(20):
+    for i in range(80):
         data = template()
         data["http"][0]["path"] = [f"{{{{BaseURL}}}}/check-{i}"]
         plans.append(
@@ -186,9 +190,34 @@ def test_all_matching_checks_respect_budget_and_next_scan_prioritizes_remainder(
         )
     monkeypatch.setattr(auto_checks, "select", lambda *a: (plans, []))
     first = scan(captain, "127.0.0.2", check_services=True)["results"][0]["assessment"]
-    assert first["requests"] <= 16 and first["library_auto"]["eligible"] == 20
+    assert first["requests"] <= 64 and first["library_auto"]["eligible"] == 80
     assert first["library_auto"]["tested"] > 3 and first["library_auto"]["deferred"] > 0
     before = set(first["library_auto"]["completed"])
     second = scan(captain, "127.0.0.2", check_services=True)["results"][0]["assessment"]
     assert set(second["library_auto"]["completed"]) > before
-    assert second["requests"] <= 16
+    assert second["requests"] <= 64
+
+
+def test_cached_templates_still_match_when_network_request_budget_is_spent(captain, game_server, monkeypatch):
+    import asyncio
+
+    from center.assessment import Probe, check
+
+    prepare(monkeypatch, game_server)
+    scan(captain, "127.0.0.2")
+    target = captain.get("/api/automation/targets").json()[0]
+    probe = Probe(target["id"])
+    probe.requests = 64
+    probe.observations["/"] = NetworkResult(200, b"LIVE-123", {})
+    data = template()
+    data["http"][0]["path"] = ["{{BaseURL}}/"]
+    entry = {"id": "nuclei:cached-at-ceiling", "title": "nginx cached"}
+    monkeypatch.setattr(
+        auto_checks,
+        "select",
+        lambda *a: ([{"entry": entry, "plan": auto_checks.compile_plan(yaml.safe_dump(data))}], []),
+    )
+    result = asyncio.run(
+        auto_checks.run_checks(probe, {"protocol": "http", "product": "nginx"}, lambda value: None, check, 0)
+    )
+    assert result["tested"] == 1 and probe.requests == 64

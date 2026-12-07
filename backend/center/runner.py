@@ -225,7 +225,9 @@ class Runner:
 
                     if not options.get("preparation") and clock()["round"] != self.rounds.get(rid):
                         raise ValueError("Queued run crossed its authorized round boundary")
-                    capability = bridge.issue(rid, options.get("target"), preparation=bool(options.get("preparation")))
+                    capability = bridge.issue(
+                        rid, options.get("target"), preparation=bool(options.get("preparation"))
+                    )
                     extra_mount, socket_path = bridge.mount()
                     env.update(ADCC_RPC_SOCKET=socket_path, ADCC_RPC_TOKEN=capability.token)
                     redact.append(capability.token)
@@ -507,6 +509,9 @@ class Runner:
                 output = regex.sub(cfg.flag_pattern, "[FLAG → INBOX]", output, timeout=0.02)
             except TimeoutError:
                 output = "[redaction timeout]\n"
+        from .redaction import FLAG_CANDIDATE
+
+        output = FLAG_CANDIDATE.sub("[FLAG CANDIDATE]", output)
         output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]", "", output)
         with DB.begin() as db:
             run = db.get(Run, rid)

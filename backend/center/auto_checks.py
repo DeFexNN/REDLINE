@@ -282,7 +282,7 @@ async def run_checks(probe, item, report, make_check, budget):
         status, detail, result = "Succeeded", "", False
         try:
             for path in plan["paths"]:
-                url = target_url(probe.target(), path)
+                url = target_url(target.body, path)
                 reused = path in probe.observations
                 response = await probe.cached_http(path)
                 output = (

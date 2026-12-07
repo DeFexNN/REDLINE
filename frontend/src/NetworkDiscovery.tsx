@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Radar, Square } from "lucide-react";
 import { api } from "./api";
 import { action, Badge, Button, qc } from "./ui";
+import { WebMap } from "./WebMap";
 import { MethodResult } from "./MethodResult";
 import { RunAnswer } from "./RunAnswer";
 import { LibraryEntry } from "./ScriptLibrary";
@@ -289,6 +290,9 @@ export function NetworkDiscovery({
                           )}
                           {result.assessment?.detail && (
                             <p>{result.assessment.detail}</p>
+                          )}
+                          {result.assessment?.web_map && (
+                            <WebMap map={result.assessment.web_map} />
                           )}
                           {result.assessment?.run_id && (
                             <RunAnswer

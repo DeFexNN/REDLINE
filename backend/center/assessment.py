@@ -23,7 +23,7 @@ from .redaction import redact
 from .runner import runner
 from .security import decrypt, encrypt
 
-MAX_REQUESTS = 16
+MAX_REQUESTS = 64
 MAX_CUSTOM_POCS = 3
 TARGET_SECONDS = 40
 ASSESS_SECONDS = 60
@@ -130,7 +130,7 @@ class Probe:
 
     def target(self):
         if self.requests >= MAX_REQUESTS:
-            raise ValueError("Ліміт 16 запитів на сервіс вичерпано")
+            raise ValueError("Ліміт запитів цієї перевірки вичерпано")
         return scoped_target(self.target_id).body
 
     async def http(self, path):
@@ -403,6 +403,7 @@ async def assess(item, job_id, publish, collect_flags=False):
     item["assessment"] = state
     if target:
         item["target_id"] = target.id
+        previous_web_map = target.body.get("assessment", {}).get("web_map", {})
         item["library_completed"] = (
             target.body.get("assessment", {}).get("library_auto", {}).get("completed", [])
         )
@@ -479,6 +480,16 @@ async def assess(item, job_id, publish, collect_flags=False):
                     )
                 )
             await builtin_checks(item, probe, report)
+            if item["protocol"] in ("http", "https"):
+                from .webmap import crawl
+
+                def publish_map(value):
+                    state["web_map"] = value
+                    save()
+
+                await crawl(probe, {**item, "previous_web_map": previous_web_map}, publish_map)
+                # Map receipts are per page, rather than one giant method replay.
+                probe.reported = len(probe.exchanges)
             from .auto_checks import run_checks
 
             state["library_auto"] = await run_checks(

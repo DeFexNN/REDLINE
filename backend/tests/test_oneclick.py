@@ -178,6 +178,7 @@ def test_oneclick_runs_only_unchanged_bound_script(captain, game_server, monkeyp
         pass
 
     monkeypatch.setattr(assessment, "builtin_checks", no_builtin)
+    monkeypatch.setattr("center.webmap.crawl", no_builtin)
     job = scan(captain, "127.0.0.2", check_services=True)
     assert job["results"][0]["assessment"]["checks"], json.dumps(job, ensure_ascii=False)
     check = job["results"][0]["assessment"]["checks"][0]

@@ -805,6 +805,26 @@ test("operator starts with just an IP and shows the service reply without API se
   expect(
     (await (await page.request.get("/api/settings")).json()).auto_submit,
   ).toBe(false);
+  const map = scanner.locator(".web-map").first();
+  await map.locator(":scope > summary").click();
+  await expect(map).toContainText("/robots.txt");
+  const pageEntry = map.locator(".method-result").first();
+  await pageEntry.locator(":scope > summary").click();
+  await pageEntry
+    .getByRole("button", { name: "Подивитися відповідь", exact: true })
+    .click();
+  await expect(pageEntry.locator("textarea")).toHaveValue(
+    /GET http:.*HTTP 200/s,
+  );
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await map
+    .getByRole("button", { name: "Скопіювати карту", exact: true })
+    .click();
+  expect(
+    JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).pages
+      .length,
+  ).toBeGreaterThan(1);
+  await map.locator(":scope > summary").click();
   await scanner
     .getByText("Що саме перевірено", { exact: true })
     .first()

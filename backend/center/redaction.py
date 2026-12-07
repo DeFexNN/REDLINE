@@ -5,6 +5,8 @@ from .config import settings
 from .db import DB, Document
 from .security import decrypt
 
+FLAG_CANDIDATE = regex.compile(r"(?<![A-Za-z0-9_])[A-Za-z][A-Za-z0-9_]{1,24}\{[A-Za-z0-9_+=/:.\-]{8,256}\}")
+
 
 def redact(text, *, flags=True):
     with DB() as db:
@@ -28,4 +30,6 @@ def redact(text, *, flags=True):
             text = regex.sub(cfg.flag_pattern, "[FLAG REDACTED]", text, timeout=0.05)
         except TimeoutError:
             return "[Content omitted: redaction budget exceeded]"
+    if flags:
+        text = FLAG_CANDIDATE.sub("[FLAG CANDIDATE]", text)
     return text

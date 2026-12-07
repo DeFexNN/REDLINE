@@ -339,3 +339,22 @@ installed centers have these saved values set to zero. Official request spacing,
 scopes, response sizes and per-run bounds are independent. The application has only
 normal live operation: no practice-profile endpoint, button, mount or automatic
 training credentials. Standalone lab services and user data are preserved.
+
+`assessment.web_map` contains per-page receipts, link edges (`from`, `to`, source,
+method, skip note), form actions/methods/field names and deduplicated candidate flag
+counts. The crawler follows same-origin links, static GET fetch/axios/XHR references,
+script/style sources, robots entries, sitemap locations and source-map references;
+embedded source-map source text is also inspected for references. Unknown methods,
+POST/write operations, obvious state-changing paths, sensitive/proxy queries, binary
+assets and other origins are recorded or skipped without being requested. JS is not
+executed. There is no wordlist/path brute force or access to unpublished backend code.
+
+Crawling is bounded to 24 pages/pass, 256 link records, three discovery hops per pass,
+256 KiB of analyzed response text and 32 KiB/page preview (candidate values are appended
+to the protected receipt). Partial maps resume from known unvisited links on another
+scan. Assessments share a 64-request/service and 40-second ceiling; crawling reserves
+room for library checks. All existing scope/target/API separation and Stop controls apply.
+Generic flag-shaped strings are hints, never automatically accepted as a new global
+format. Public receipts mask them; flags-authorized Grep Helper reads the encrypted
+original. Known-format flags use normal validated, deduplicated ingest. Map JSON exports
+contain counts/digests rather than candidate values.
