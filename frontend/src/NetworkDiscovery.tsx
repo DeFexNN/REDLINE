@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Radar, Square } from "lucide-react";
 import { api } from "./api";
 import { action, Badge, Button, qc } from "./ui";
+import { ServiceCard } from "./ServiceCard";
 import { NativeScanners } from "./NativeScanners";
 import { WebMap } from "./WebMap";
 import { MethodResult } from "./MethodResult";
@@ -95,13 +96,15 @@ export function NetworkDiscovery({
     Failed: "Сканування не завершилося",
     Interrupted: "Сканування перерване перезапуском",
   };
+  const nativeView =
+    state?.native_tools ||
+    state?.results?.some((r: any) => r.assessment?.native_runs);
   return (
     <div className="network-discovery">
       <strong>Введи IP суперника</strong>
       <p className="setup-help">
-        Програма сама знайде сервіси й виконає доступні перевірки. Потім нижче
-        можна прочитати й скопіювати відповіді. Вводь тільки видані для гри IP
-        суперників.
+        Введи IP. Програма знайде сервіси й підготує звіт для кожного
+        інструмента.
       </p>
       <div className="toolbar network-scope-input">
         <input
@@ -178,9 +181,9 @@ export function NetworkDiscovery({
             state.results.length > 0 &&
             (state.check_services ? (
               <p className="operator-next">
-                Далі: біля сервісу натисни «Подивитися відповідь». Якщо флага
-                немає, можна скопіювати текст і розібрати його самому. Для
-                автоматичної здачі відкрий «Здача флагів».
+                {nativeView
+                  ? "Нижче — звіти по кожному сервісу. Вибери sqlmap або Nuclei, щоб побачити результат."
+                  : "Далі: біля сервісу натисни «Подивитися відповідь». Відповідь можна прочитати й скопіювати."}
               </p>
             ) : (
               <div className="operator-next">
@@ -230,211 +233,228 @@ export function NetworkDiscovery({
           {state.status !== "Running" && !state.results.length && (
             <p>Відкритих портів у межах перевірки не знайдено.</p>
           )}
-          {!!state.results.length && (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>IP</th>
-                    <th>Порт</th>
-                    <th>Сервіс</th>
-                    <th>Що визначено</th>
-                    {state.check_services && <th>Що вийшло</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.results.map((result: any) => (
-                    <tr key={`${result.host}:${result.port}`}>
-                      <td className="mono">{result.host}</td>
-                      <td>{result.port}</td>
-                      <td>
-                        {result.purpose === "ssh"
-                          ? "SSH"
-                          : result.protocol.toUpperCase()}
-                      </td>
-                      <td>
-                        {["http", "https"].includes(result.protocol) && (
-                          <NativeScanners
-                            host={result.host}
-                            port={result.port}
-                            runs={result.assessment?.native_runs}
-                            urls={result.assessment?.discovered_urls}
-                          />
-                        )}
-                        {result.title ? (
-                          <p>Сторінка: {result.title}</p>
-                        ) : (
-                          result.banner || "TCP-з'єднання прийняте"
-                        )}
-                        {result.native_fingerprint && (
-                          <p>
-                            httpx: HTTP {result.native_fingerprint.status} ·{" "}
-                            {result.native_fingerprint.server} ·{" "}
-                            {result.native_fingerprint.technologies?.join(
-                              ", ",
-                            ) || "технології не розпізнано"}
-                          </p>
-                        )}
-                        {result.product && (
-                          <p>
-                            <strong>
-                              {result.technologies?.[0]?.source === "server"
-                                ? "HTTP-сервер: "
-                                : "ПЗ у відповіді: "}
-                              {result.product}{" "}
-                              {result.version || "— версію не показує"}
-                            </strong>
-                          </p>
-                        )}
-                        {!!result.technologies?.length && (
-                          <details>
-                            <summary>Як визначено сервіс і версії</summary>
-                            {result.technologies.map((tech: any) => (
-                              <p key={tech.product}>
-                                {tech.product}:{" "}
-                                {tech.version || "версія невідома"} ·{" "}
-                                {tech.source}: <code>{tech.evidence}</code>
-                              </p>
-                            ))}
-                            <p>
-                              Це дані, які повідомив сервіс. Вони ще не доводять
-                              наявність вразливості.
-                            </p>
-                          </details>
-                        )}
-                      </td>
-                      {state.check_services && (
+          {!!state.results.length &&
+            (nativeView ? (
+              <div className="service-results">
+                {state.results.map((result: any) => (
+                  <ServiceCard
+                    key={`${result.host}:${result.port}`}
+                    result={result}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>IP</th>
+                      <th>Порт</th>
+                      <th>Сервіс</th>
+                      <th>Що визначено</th>
+                      {state.check_services && <th>Що вийшло</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {state.results.map((result: any) => (
+                      <tr key={`${result.host}:${result.port}`}>
+                        <td className="mono">{result.host}</td>
+                        <td>{result.port}</td>
                         <td>
-                          {!result.assessment && <span>Ще не перевірено</span>}
-                          {result.assessment?.status === "Running" && (
-                            <p>Перевіряю…</p>
-                          )}
-                          {result.assessment?.detail && (
-                            <p>{result.assessment.detail}</p>
-                          )}
-                          {result.assessment?.web_map && (
-                            <WebMap map={result.assessment.web_map} />
-                          )}
-                          {result.assessment?.run_id && (
-                            <RunAnswer
-                              key={result.assessment.run_id}
-                              runId={result.assessment.run_id}
+                          {result.purpose === "ssh"
+                            ? "SSH"
+                            : result.protocol.toUpperCase()}
+                        </td>
+                        <td>
+                          {["http", "https"].includes(result.protocol) && (
+                            <NativeScanners
+                              host={result.host}
+                              port={result.port}
+                              runs={result.assessment?.native_runs}
+                              urls={result.assessment?.discovered_urls}
                             />
                           )}
-                          {result.assessment &&
-                            !result.assessment.native_runs && (
+                          {result.title ? (
+                            <p>Сторінка: {result.title}</p>
+                          ) : (
+                            result.banner || "TCP-з'єднання прийняте"
+                          )}
+                          {result.native_fingerprint && (
+                            <p>
+                              httpx: HTTP {result.native_fingerprint.status} ·{" "}
+                              {result.native_fingerprint.server} ·{" "}
+                              {result.native_fingerprint.technologies?.join(
+                                ", ",
+                              ) || "технології не розпізнано"}
+                            </p>
+                          )}
+                          {result.product && (
+                            <p>
+                              <strong>
+                                {result.technologies?.[0]?.source === "server"
+                                  ? "HTTP-сервер: "
+                                  : "ПЗ у відповіді: "}
+                                {result.product}{" "}
+                                {result.version || "— версію не показує"}
+                              </strong>
+                            </p>
+                          )}
+                          {!!result.technologies?.length && (
+                            <details>
+                              <summary>Як визначено сервіс і версії</summary>
+                              {result.technologies.map((tech: any) => (
+                                <p key={tech.product}>
+                                  {tech.product}:{" "}
+                                  {tech.version || "версія невідома"} ·{" "}
+                                  {tech.source}: <code>{tech.evidence}</code>
+                                </p>
+                              ))}
                               <p>
-                                Нових флагів: {result.assessment.flags_new || 0}
+                                Це дані, які повідомив сервіс. Вони ще не
+                                доводять наявність вразливості.
                               </p>
-                            )}
-                          {!result.assessment?.native_runs && (
-                            <details open={!simple}>
-                              <summary>Що саме перевірено</summary>
-                              {result.assessment?.checks
-                                ?.filter((c: any) => c.state !== "NotConfirmed")
-                                .map((check: any) => (
-                                  <MethodResult
-                                    key={check.id}
-                                    check={check}
-                                    label={
-                                      checkLabels[check.state] || "Не завершено"
-                                    }
-                                  />
-                                ))}
-                              {!!result.assessment?.checks?.some(
-                                (c: any) => c.state === "NotConfirmed",
-                              ) && (
-                                <details>
-                                  <summary>
-                                    Без знайденої ознаки (
-                                    {
-                                      result.assessment.checks.filter(
-                                        (c: any) => c.state === "NotConfirmed",
-                                      ).length
-                                    }
-                                    )
-                                  </summary>
-                                  {result.assessment.checks
-                                    .filter(
-                                      (c: any) => c.state === "NotConfirmed",
-                                    )
-                                    .map((check: any) => (
-                                      <MethodResult
-                                        key={check.id}
-                                        check={check}
-                                        label={checkLabels[check.state]}
-                                      />
-                                    ))}
-                                </details>
-                              )}
-                              {result.assessment?.library_auto && (
-                                <details>
-                                  <summary>
-                                    Автоматично перевірено з бібліотеки:{" "}
-                                    {result.assessment.library_auto.tested}
-                                  </summary>
-                                  <p>
-                                    {result.assessment.library_auto.message}
-                                  </p>
-                                  <p>
-                                    Сумісних:{" "}
-                                    {result.assessment.library_auto.eligible ??
-                                      "—"}
-                                    ; виконано:{" "}
-                                    {result.assessment.library_auto.tested};
-                                    відкладено через ліміт:{" "}
-                                    {result.assessment.library_auto.deferred ||
-                                      0}
-                                    .
-                                  </p>
-                                  {!!result.assessment.library_auto
-                                    .deferred && (
-                                    <p>
-                                      Повтори перевірку IP, щоб першими
-                                      виконалися відкладені перевірки.
-                                    </p>
-                                  )}
-                                  {result.assessment.library_auto.skipped.map(
-                                    (entry: any) => (
-                                      <p key={entry.id}>
-                                        {entry.title}: {entry.reason}
-                                      </p>
-                                    ),
-                                  )}
-                                  {!result.assessment.library_auto.tested && (
-                                    <p>
-                                      Готової простої перевірки для цього
-                                      сервісу не знайшлося.
-                                    </p>
-                                  )}
-                                </details>
-                              )}
-                              {!!result.assessment?.library?.length && (
-                                <details>
-                                  <summary>
-                                    Схожі записи з бібліотеки (
-                                    {result.assessment.library.length})
-                                  </summary>
-                                  {result.assessment.library.map(
-                                    (entry: any) => (
-                                      <LibraryEntry
-                                        key={entry.id}
-                                        entry={entry}
-                                      />
-                                    ),
-                                  )}
-                                </details>
-                              )}
                             </details>
                           )}
                         </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                        {state.check_services && (
+                          <td>
+                            {!result.assessment && (
+                              <span>Ще не перевірено</span>
+                            )}
+                            {result.assessment?.status === "Running" && (
+                              <p>Перевіряю…</p>
+                            )}
+                            {result.assessment?.detail && (
+                              <p>{result.assessment.detail}</p>
+                            )}
+                            {result.assessment?.web_map && (
+                              <WebMap map={result.assessment.web_map} />
+                            )}
+                            {result.assessment?.run_id && (
+                              <RunAnswer
+                                key={result.assessment.run_id}
+                                runId={result.assessment.run_id}
+                              />
+                            )}
+                            {result.assessment &&
+                              !result.assessment.native_runs && (
+                                <p>
+                                  Нових флагів:{" "}
+                                  {result.assessment.flags_new || 0}
+                                </p>
+                              )}
+                            {!result.assessment?.native_runs && (
+                              <details open={!simple}>
+                                <summary>Що саме перевірено</summary>
+                                {result.assessment?.checks
+                                  ?.filter(
+                                    (c: any) => c.state !== "NotConfirmed",
+                                  )
+                                  .map((check: any) => (
+                                    <MethodResult
+                                      key={check.id}
+                                      check={check}
+                                      label={
+                                        checkLabels[check.state] ||
+                                        "Не завершено"
+                                      }
+                                    />
+                                  ))}
+                                {!!result.assessment?.checks?.some(
+                                  (c: any) => c.state === "NotConfirmed",
+                                ) && (
+                                  <details>
+                                    <summary>
+                                      Без знайденої ознаки (
+                                      {
+                                        result.assessment.checks.filter(
+                                          (c: any) =>
+                                            c.state === "NotConfirmed",
+                                        ).length
+                                      }
+                                      )
+                                    </summary>
+                                    {result.assessment.checks
+                                      .filter(
+                                        (c: any) => c.state === "NotConfirmed",
+                                      )
+                                      .map((check: any) => (
+                                        <MethodResult
+                                          key={check.id}
+                                          check={check}
+                                          label={checkLabels[check.state]}
+                                        />
+                                      ))}
+                                  </details>
+                                )}
+                                {result.assessment?.library_auto && (
+                                  <details>
+                                    <summary>
+                                      Автоматично перевірено з бібліотеки:{" "}
+                                      {result.assessment.library_auto.tested}
+                                    </summary>
+                                    <p>
+                                      {result.assessment.library_auto.message}
+                                    </p>
+                                    <p>
+                                      Сумісних:{" "}
+                                      {result.assessment.library_auto
+                                        .eligible ?? "—"}
+                                      ; виконано:{" "}
+                                      {result.assessment.library_auto.tested};
+                                      відкладено через ліміт:{" "}
+                                      {result.assessment.library_auto
+                                        .deferred || 0}
+                                      .
+                                    </p>
+                                    {!!result.assessment.library_auto
+                                      .deferred && (
+                                      <p>
+                                        Повтори перевірку IP, щоб першими
+                                        виконалися відкладені перевірки.
+                                      </p>
+                                    )}
+                                    {result.assessment.library_auto.skipped.map(
+                                      (entry: any) => (
+                                        <p key={entry.id}>
+                                          {entry.title}: {entry.reason}
+                                        </p>
+                                      ),
+                                    )}
+                                    {!result.assessment.library_auto.tested && (
+                                      <p>
+                                        Готової простої перевірки для цього
+                                        сервісу не знайшлося.
+                                      </p>
+                                    )}
+                                  </details>
+                                )}
+                                {!!result.assessment?.library?.length && (
+                                  <details>
+                                    <summary>
+                                      Схожі записи з бібліотеки (
+                                      {result.assessment.library.length})
+                                    </summary>
+                                    {result.assessment.library.map(
+                                      (entry: any) => (
+                                        <LibraryEntry
+                                          key={entry.id}
+                                          entry={entry}
+                                        />
+                                      ),
+                                    )}
+                                  </details>
+                                )}
+                              </details>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
         </div>
       )}
     </div>

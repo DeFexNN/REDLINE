@@ -85,8 +85,10 @@ async def launch_scan(body: ScanInput, seeds=None):
                 "main.py": worker,
                 "adcc.py": (sdk_root / "adcc.py").read_text(),
                 "seed-urls.json": json.dumps(seeds or []),
+                "report_parser.py": (Path(__file__).parent / "scanner_worker/report_parser.py").read_text(),
             },
             "engine": body.engine,
+            "url": url,
             "seed_count": len(seeds or []),
             "target_id": target_id,
             "host": body.host,
@@ -328,3 +330,53 @@ def finalize_run(rid):
         if "requests" in counters:
             detail += f" Виконано запитів: {counters['requests']}."
         doc.body = {**doc.body, "summary": {**counters, "detail": detail, "status": run.status}}
+
+
+@router.get("/jobs/{rid}/report")
+def report(rid: int, user=Depends(require("read"))):
+    from .db import Run
+    from .redaction import redact
+    from .scanner_worker.report_parser import parse_report
+    from .security import decrypt
+
+    with DB() as db:
+        run = db.get(Run, rid)
+        doc = db.get(Document, run.document_id) if run else None
+        if not doc or doc.kind != "scanner-jobs":
+            raise HTTPException(404, "Звіт не знайдено")
+        captured = db.scalar(select(Document).where(Document.kind == "run-stdout", Document.name == str(rid)))
+        output = decrypt(captured.body["ciphertext"]) if captured else run.output
+        summary = doc.body.get("summary", {})
+        result = parse_report(
+            doc.body["engine"], output + "\n" + run.error, run.status, summary.get("detail", ""), summary
+        )
+        try:
+            seeds = json.loads(doc.body.get("files", {}).get("seed-urls.json", "[]"))
+        except (ValueError, TypeError):
+            seeds = []
+        result["input_urls"] = list(
+            dict.fromkeys(
+                [
+                    *(u for u in seeds if isinstance(u, str)),
+                    *([doc.body["url"]] if doc.body.get("url") else []),
+                ]
+            )
+        )[:200]
+        result.update(
+            run_id=rid,
+            host=doc.body.get("host"),
+            port=doc.body.get("port"),
+            started=run.started,
+            ended=run.ended,
+        )
+
+    def scrub(value):
+        if isinstance(value, str):
+            return redact(value)
+        if isinstance(value, list):
+            return [scrub(v) for v in value]
+        if isinstance(value, dict):
+            return {k: scrub(v) for k, v in value.items()}
+        return value
+
+    return scrub(result)

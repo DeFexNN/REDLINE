@@ -65,46 +65,73 @@ export function OperatorWorkspace(props: any) {
   )[stage];
   return (
     <div className="operator-workspace">
-      <Section label="ПОЧНИ ТУТ">
-        <div className="form">
-          <p className="operator-next">{next}</p>
-          <div className="operator-stages">
-            {stages.slice(0, 2).map(([id, label]) => (
-              <Button
-                key={id}
-                kind={stage === id ? "primary" : ""}
-                onClick={() => (id === "start" ? navigate(11) : setStage(id))}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-          <details>
-            <summary>Інші інструменти</summary>
-            <div className="toolbar">
-              {stages
-                .slice(2)
-                .filter(([id]) => id !== "run")
-                .map(([id, label]) => (
-                  <Button key={id} onClick={() => setStage(id)}>
-                    {label}
-                  </Button>
-                ))}
+      {stage !== "discovery" && (
+        <Section label="ПОЧНИ ТУТ">
+          <div className="form">
+            <p className="operator-next">{next}</p>
+            <div className="operator-stages">
+              {stages.slice(0, 2).map(([id, label]) => (
+                <Button
+                  key={id}
+                  kind={stage === id ? "primary" : ""}
+                  onClick={() => (id === "start" ? navigate(11) : setStage(id))}
+                >
+                  {label}
+                </Button>
+              ))}
             </div>
-          </details>
-          <div className="metric-chips">
-            <Badge tone={readiness?.queue_ready ? "green" : "amber"}>
-              Здача флагів:{" "}
-              {readiness?.queue_ready
-                ? "Готово"
-                : "Ще не підключена — IP уже можна перевіряти"}
-            </Badge>
+            <details>
+              <summary>Інші інструменти</summary>
+              <div className="toolbar">
+                {stages
+                  .slice(2)
+                  .filter(([id]) => id !== "run")
+                  .map(([id, label]) => (
+                    <Button key={id} onClick={() => setStage(id)}>
+                      {label}
+                    </Button>
+                  ))}
+              </div>
+            </details>
+            <div className="metric-chips">
+              <Badge tone={readiness?.queue_ready ? "green" : "amber"}>
+                Здача флагів:{" "}
+                {readiness?.queue_ready
+                  ? "Готово"
+                  : "Ще не підключена — IP уже можна перевіряти"}
+              </Badge>
+            </div>
           </div>
-        </div>
-      </Section>
-      <div className="toolbar">
+        </Section>
+      )}
+      <div className="toolbar operator-shortcuts">
+        {stage === "discovery" && (
+          <Button onClick={() => navigate(11)}>Здача флагів</Button>
+        )}
         <Button onClick={() => navigate(1)}>Мої скрипти</Button>
         <Button onClick={() => navigate(3)}>Знайдені флаги</Button>
+        {stage === "discovery" && (
+          <>
+            <details className="operator-extra-tools">
+              <summary>Інші інструменти</summary>
+              <div className="toolbar">
+                {stages
+                  .slice(2)
+                  .filter(([id]) => id !== "run")
+                  .map(([id, label]) => (
+                    <Button key={id} onClick={() => setStage(id)}>
+                      {label}
+                    </Button>
+                  ))}
+              </div>
+            </details>
+            <Badge tone={readiness?.queue_ready ? "green" : "amber"}>
+              {readiness?.queue_ready
+                ? "Здача флагів готова"
+                : "Здача флагів не підключена"}
+            </Badge>
+          </>
+        )}
       </div>
       {stage === "discovery" && (
         <>

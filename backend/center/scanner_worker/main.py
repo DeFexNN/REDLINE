@@ -1,5 +1,6 @@
 """Native scanners use a loopback proxy; only the scoped SDK can leave the worker."""
 
+import csv
 import json
 import os
 import re
@@ -342,6 +343,33 @@ if __name__ == "__main__":
                 code = 2
     finally:
         server.shutdown()
+    if CONFIG["engine"] == "sqlmap":
+        from report_parser import sqlmap_findings
+
+        for result_file in sorted(Path("/tmp/sqlmap").glob("results-*.csv"))[:5]:
+            with result_file.open(errors="replace", newline="") as source:
+                reader = csv.DictReader(source)
+                print(
+                    json.dumps(
+                        {"redline_artifact": "sqlmap-csv-columns", "columns": reader.fieldnames or []}
+                    ),
+                    flush=True,
+                )
+                for index, row in enumerate(reader):
+                    if index >= 200:
+                        break
+                    print(
+                        json.dumps(
+                            {
+                                "redline_artifact": "sqlmap-csv",
+                                "row": {str(k)[:200]: str(v)[:2048] for k, v in row.items() if k is not None},
+                            }
+                        ),
+                        flush=True,
+                    )
+        for log in sorted(Path("/tmp/sqlmap").rglob("log"))[:20]:
+            for finding in sqlmap_findings(log.read_text(errors="replace")[:100000]):
+                print(json.dumps({"redline_artifact": "sqlmap-finding", "finding": finding}), flush=True)
     artifact = Path("/tmp/" + CONFIG["engine"] + ".jsonl")
     discovered = set()
     if artifact.exists():

@@ -400,3 +400,18 @@ Scanner jobs include a human-readable `detail` and the actual proxied request co
 лише серверним шлюзом для точного origin. Вони не додаються до args/env
 сканера. Generic script capabilities не отримують цей вхід автоматично.
 Multi-value Set-Cookie передається без втрати HttpOnly та інших атрибутів.
+
+
+### Структурований звіт
+
+`GET /api/scanners/jobs/{run_id}/report` (read) повертає engine, run_id, status,
+verdict, title, detail, requests, input_url_count, input_urls, findings,
+finding_count, urls, blocked_urls, tests, technologies, csv_columns, csv_rows,
+coverage_complete, started та ended. Значення verdict: running, findings,
+needs_login, no_inputs, partial, error, cancelled, discovered, no_findings.
+
+Знахідки походять із підтверджувальних блоків виводу sqlmap, його збереженого
+log або нативних JSONL-записів Nuclei. Самої евристичної підозри sqlmap недостатньо
+для створення знахідки. Історичні звіти не запускають мережевих перевірок.
+Значення у звіті проходять серверне приховування секретів/флагів; повний журнал
+має окремий чинний контроль доступу Grep Helper.

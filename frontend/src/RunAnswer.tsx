@@ -6,9 +6,11 @@ import { navigate, openProject } from "./handoff";
 export function RunAnswer({
   runId,
   scriptId,
+  buttonLabel = "Подивитися відповідь",
 }: {
   runId: number;
   scriptId?: number;
+  buttonLabel?: string;
 }) {
   const [answer, setAnswer] = useState<{
     output: string;
@@ -43,14 +45,14 @@ export function RunAnswer({
   }
 
   const text = answer
-    ? [answer.output, answer.error && `Помилки:\n${answer.error}`]
+    ? [answer.output, answer.error && `Повідомлення програми:\n${answer.error}`]
         .filter(Boolean)
         .join("\n\n")
     : "";
   return (
     <div className="run-answer">
       <Button disabled={busy} onClick={load}>
-        {busy ? "Відкриваю…" : "Подивитися відповідь"}
+        {busy ? "Відкриваю…" : buttonLabel}
       </Button>
       {error && <p role="alert">Не вдалося відкрити відповідь: {error}</p>}
       {shown && answer && (

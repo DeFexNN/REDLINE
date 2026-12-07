@@ -1045,17 +1045,15 @@ test("main scan launches native tools and keeps their expandable output", async 
     .getByRole("button", { name: "Перевірити IP", exact: true })
     .click();
   const native = scanner.locator(".native-scanners");
-  await native
-    .getByText("Запустити окремий інструмент", { exact: true })
-    .click();
+  await native.getByRole("tab", { name: /Nuclei/ }).click();
+  await expect(
+    native.getByRole("heading", { name: "Звіт nuclei", exact: true }),
+  ).toBeVisible();
   await expect(
     native.getByRole("button", { name: "Запустити Nuclei", exact: true }),
   ).toBeVisible();
   await native
-    .getByText("nuclei · Завершено · №900002", { exact: true })
-    .click();
-  await native
-    .getByRole("button", { name: "Подивитися відповідь", exact: true })
+    .getByRole("button", { name: "Повний журнал", exact: true })
     .click();
   await expect(native.locator("textarea")).toHaveValue(
     "nuclei: verified native result",
@@ -1121,4 +1119,115 @@ test("main scan launches native tools and keeps their expandable output", async 
     .getByRole("button", { name: "Видалити кукі", exact: true })
     .click();
   await expect(native).toContainText("Збережені кукі видалено.");
+});
+
+test("desktop sqlmap report is readable and downloadable", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
+  const jobs = [
+    {
+      engine: "sqlmap",
+      run_id: 910001,
+      status: "Partial",
+      host: "127.0.0.2",
+      port: 8879,
+      requests: 30,
+    },
+  ];
+  await page.route("**/api/preparation/network/scans", (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 910010,
+          body: {
+            status: "Partial",
+            native_tools: true,
+            check_services: true,
+            completed: 1,
+            total: 1,
+            results: [
+              {
+                host: "127.0.0.2",
+                port: 8879,
+                protocol: "http",
+                product: "nginx",
+                version: "1.24",
+                assessment: {
+                  status: "Partial",
+                  native_runs: jobs,
+                  discovered_urls: [],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/scanners/jobs", (r) => r.fulfill({ json: jobs }));
+  await page.route("**/api/scanners/status", (r) =>
+    r.fulfill({ json: { ready: true } }),
+  );
+  await page.route("**/api/scanners/auth?**", (r) =>
+    r.fulfill({
+      json: {
+        configured: false,
+        count: 0,
+        browser_ready: false,
+        browser: null,
+      },
+    }),
+  );
+  await page.route("**/api/scanners/jobs/910001/report", (r) =>
+    r.fulfill({
+      json: {
+        engine: "sqlmap",
+        run_id: 910001,
+        host: "127.0.0.2",
+        port: 8879,
+        status: "Partial",
+        verdict: "needs_login",
+        title: "Потрібно увійти на сайт",
+        detail: "Сайт повернув HTTP 401",
+        requests: 30,
+        coverage_complete: false,
+        finding_count: 0,
+        findings: [],
+        urls: ["http://127.0.0.2:8879/download?name=<script>alert(1)</script>"],
+        blocked_urls: ["http://127.0.0.2:8879/download"],
+        tests: [],
+        csv_columns: [],
+        csv_rows: [],
+      },
+    }),
+  );
+  const card = page.locator(".scan-service-card");
+  await expect(
+    card.getByRole("heading", { name: "Звіт sqlmap", exact: true }),
+  ).toBeVisible();
+  await expect(
+    card.getByRole("heading", { name: "Потрібно увійти на сайт", exact: true }),
+  ).toBeVisible();
+  await expect(card.locator(".report-stats")).toContainText("30");
+  await expect(card.locator(".run-answer textarea")).toHaveCount(0);
+  await card
+    .getByRole("button", { name: "Увійти на сайт", exact: true })
+    .click();
+  await expect(card.getByLabel("Кукі для 127.0.0.2:8879")).toBeVisible();
+  await card.getByText("Вхід на сайт і кукі", { exact: true }).click();
+  const event = page.waitForEvent("download");
+  await card
+    .getByRole("button", { name: "Завантажити звіт", exact: true })
+    .click();
+  const download = await event;
+  expect(download.suggestedFilename()).toBe("REDLINE_sqlmap_910001.html");
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile((await download.path())!, "utf8");
+  expect(html).toContain("Потрібно увійти на сайт");
+  expect(html).toContain("&lt;script&gt;");
+  expect(html).not.toContain("<script>alert(1)</script>");
+  await page.screenshot({
+    path: "test-results/scan-report-desktop.png",
+    fullPage: true,
+  });
 });

@@ -374,9 +374,9 @@ class Runner:
                                 options.get("dry_run") or not body.get("collect_flags", True),
                                 body.get("flag_extractor"),
                             )
-                        if len(pending) > 8192:
+                        if len(pending) > (65536 if options.get("native_scanner") else 8192):
                             # Do not flush an incomplete sensitive line into storage.
-                            raise ValueError("Output line exceeds 8 KiB")
+                            raise ValueError("Output line exceeds its capture limit")
                     if pending:
                         self.record(
                             rid,

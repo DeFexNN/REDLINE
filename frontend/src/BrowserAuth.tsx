@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { action, Button, qc } from "./ui";
@@ -8,12 +8,21 @@ export function BrowserAuth({
   port,
   busy,
   onBrowserActive,
+  openSignal = 0,
 }: {
   host: string;
   port: number;
   busy: boolean;
   onBrowserActive: (active: boolean) => void;
+  openSignal?: number;
 }) {
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (openSignal && details.current) {
+      details.current.open = true;
+      details.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [openSignal]);
   const [open, setOpen] = useState(false);
   const [cookie, setCookie] = useState("");
   const [pending, setPending] = useState(false);
@@ -46,7 +55,11 @@ export function BrowserAuth({
       }
     });
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details
+      className="scanner-auth-panel"
+      ref={details}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>Вхід на сайт і кукі</summary>
       <p>
         Відкрий чистий браузер, зареєструйся або увійди. Потім повернись сюди й
