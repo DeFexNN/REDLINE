@@ -27,6 +27,7 @@ from sqlalchemy import func, select, update
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .attachments import router as attachment_router
+from .browser_auth import router as browser_auth_router
 from .competition import router as competition_router
 from .config import Settings, clock, save_settings, settings
 from .db import (
@@ -49,8 +50,8 @@ from .flags import ingest, submit_batch
 from .fleet import router as fleet_router
 from .grep_helper import router as grep_helper_router
 from .maintenance import backup_database, git_snapshot
-from .operations import event, health, scheduler_tick, workflows
 from .native_scanners import router as native_scanners_router
+from .operations import event, health, scheduler_tick, workflows
 from .operator import router as operator_router
 from .preparation import router as preparation_router
 from .runner import project_files, runner
@@ -963,6 +964,7 @@ app.include_router(discovery_router)
 app.include_router(grep_helper_router)
 app.include_router(operator_router)
 app.include_router(native_scanners_router)
+app.include_router(browser_auth_router)
 
 
 @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

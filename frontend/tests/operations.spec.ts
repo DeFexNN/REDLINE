@@ -1060,4 +1060,65 @@ test("main scan launches native tools and keeps their expandable output", async 
   await expect(native.locator("textarea")).toHaveValue(
     "nuclei: verified native result",
   );
+  let hasCookie = false;
+  let browserOpen = false;
+  await page.route("**/api/scanners/auth?**", async (route) => {
+    if (route.request().method() === "DELETE") hasCookie = false;
+    await route.fulfill({
+      json: {
+        configured: hasCookie,
+        count: hasCookie ? 1 : 0,
+        browser_ready: true,
+        browser: browserOpen ? { run_id: 900004, status: "Running" } : null,
+      },
+    });
+  });
+  await page.route("**/api/scanners/auth", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      host: "127.0.0.2",
+      port: 8879,
+      cookie: "session=e2e-only-cookie",
+    });
+    hasCookie = true;
+    await route.fulfill({ json: { configured: true, count: 1 } });
+  });
+  await page.route("**/api/scanners/auth/browser", async (route) => {
+    browserOpen = true;
+    await route.fulfill({ json: { run_id: 900004 } });
+  });
+  await page.route(
+    "**/api/scanners/auth/browser/900004/save",
+    async (route) => {
+      browserOpen = false;
+      await route.fulfill({
+        json: { saved: true, count: 1, run_id: 900005, engine: "sqlmap" },
+      });
+    },
+  );
+  await native.getByText("Вхід на сайт і кукі", { exact: true }).click();
+  const cookies = native.getByLabel("Кукі для 127.0.0.2:8879");
+  await expect(cookies).toHaveAttribute("type", "password");
+  await cookies.fill("session=e2e-only-cookie");
+  await native
+    .getByRole("button", { name: "Зберегти кукі", exact: true })
+    .click();
+  await expect(cookies).toHaveValue("");
+  await expect(native).toContainText("Вхід збережено. Кукі: 1");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    "e2e-only-cookie",
+  );
+  await native
+    .getByRole("button", { name: "Відкрити чистий браузер", exact: true })
+    .click();
+  await native
+    .getByRole("button", {
+      name: "Я ввійшов — зберегти кукі й запустити sqlmap",
+      exact: true,
+    })
+    .click();
+  await expect(native).toContainText("Кукі збережено. sqlmap запущено.");
+  await native
+    .getByRole("button", { name: "Видалити кукі", exact: true })
+    .click();
+  await expect(native).toContainText("Збережені кукі видалено.");
 });

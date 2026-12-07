@@ -98,6 +98,8 @@ services:
     build:
       context: ..
     environment:
+      CENTER_BROWSER_WAYLAND_SOCKET: ${CENTER_BROWSER_WAYLAND_SOCKET:-}
+      CENTER_BROWSER_UID: ${CENTER_BROWSER_UID:-1000}
       CENTER_RPC_DIR: /rpc
       CENTER_RPC_VOLUME: redline-practice_script-rpc
       CENTER_COMPETITION_MODE: "1"

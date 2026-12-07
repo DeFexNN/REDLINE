@@ -387,6 +387,11 @@ async def start(body: ScanInput, user=Depends(require("settings"))):
         raise HTTPException(409, "Спочатку вимкни Emergency Stop")
     if tasks:
         raise HTTPException(409, "Сканування вже триває")
+    if body.check_services and body.native_tools:
+        from .bridge import bridge
+
+        if any(cap.browser for cap in bridge.capabilities.values()):
+            raise HTTPException(409, "Спочатку заверши вхід в окремому браузері")
     requested = expand_scope(body.scope)
     port_scope = json.loads(os.getenv("CENTER_DISCOVERY_PORT_SCOPE", "{}"))
     restricted = [host for host in requested if host in port_scope]

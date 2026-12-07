@@ -3888,6 +3888,203 @@
           }
         }
       }
+    },
+    "/api/scanners/auth": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_api_scanners_auth_get",
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Host"
+            }
+          },
+          {
+            "name": "port",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Port"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Store",
+        "operationId": "store_api_scanners_auth_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CookieInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Clear",
+        "operationId": "clear_api_scanners_auth_delete",
+        "parameters": [
+          {
+            "name": "host",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Host"
+            }
+          },
+          {
+            "name": "port",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Port"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scanners/auth/browser": {
+      "post": {
+        "summary": "Start Browser",
+        "operationId": "start_browser_api_scanners_auth_browser_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/center__browser_auth__Address"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scanners/auth/browser/{rid}/save": {
+      "post": {
+        "summary": "Capture",
+        "operationId": "capture_api_scanners_auth_browser__rid__save_post",
+        "parameters": [
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Rid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3934,36 +4131,6 @@
           "urls"
         ],
         "title": "APILookup"
-      },
-      "Address": {
-        "properties": {
-          "host": {
-            "type": "string",
-            "title": "Host"
-          },
-          "port": {
-            "type": "integer",
-            "maximum": 65535.0,
-            "minimum": 1.0,
-            "title": "Port"
-          },
-          "purpose": {
-            "type": "string",
-            "enum": [
-              "ssh",
-              "health",
-              "automation"
-            ],
-            "title": "Purpose",
-            "default": "health"
-          }
-        },
-        "type": "object",
-        "required": [
-          "host",
-          "port"
-        ],
-        "title": "Address"
       },
       "AdminOperation": {
         "properties": {
@@ -4227,6 +4394,33 @@
         "type": "object",
         "title": "Confirmation"
       },
+      "CookieInput": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port"
+          },
+          "cookie": {
+            "type": "string",
+            "maxLength": 32768,
+            "title": "Cookie"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "port",
+          "cookie"
+        ],
+        "title": "CookieInput"
+      },
       "Corpus": {
         "properties": {
           "pattern": {
@@ -4318,7 +4512,7 @@
           },
           "game_tcp": {
             "items": {
-              "$ref": "#/components/schemas/Address"
+              "$ref": "#/components/schemas/center__config__Address"
             },
             "type": "array",
             "title": "Game Tcp",
@@ -5142,7 +5336,7 @@
           },
           "allowed_tcp": {
             "items": {
-              "$ref": "#/components/schemas/Address"
+              "$ref": "#/components/schemas/center__config__Address"
             },
             "type": "array",
             "title": "Allowed Tcp",
@@ -5715,6 +5909,57 @@
         ],
         "title": "VerifyInput"
       },
+      "center__browser_auth__Address": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "port"
+        ],
+        "title": "Address"
+      },
+      "center__config__Address": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "ssh",
+              "health",
+              "automation"
+            ],
+            "title": "Purpose",
+            "default": "health"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "port"
+        ],
+        "title": "Address"
+      },
       "center__discovery__ScanInput": {
         "properties": {
           "scope": {
@@ -5769,8 +6014,8 @@
             "enum": [
               "httpx",
               "katana",
-              "nuclei",
-              "sqlmap"
+              "sqlmap",
+              "nuclei"
             ],
             "title": "Engine"
           },

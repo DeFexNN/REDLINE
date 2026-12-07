@@ -8,7 +8,7 @@ import socket
 import ssl
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 import httpcore
@@ -187,6 +187,7 @@ class NetworkResult:
     status: int
     data: bytes
     headers: dict
+    set_cookies: list[str] = field(default_factory=list)
 
 
 class Gate:
@@ -339,7 +340,12 @@ class Gate:
                             "via",
                         }
                     }
-                    return NetworkResult(response.status_code, bytes(data), safe_headers)
+                    return NetworkResult(
+                        response.status_code,
+                        bytes(data),
+                        safe_headers,
+                        response.headers.get_list("set-cookie"),
+                    )
         finally:
             self.active.discard(task)
 

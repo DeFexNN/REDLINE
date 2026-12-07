@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { action, Button, qc } from "./ui";
+import { BrowserAuth } from "./BrowserAuth";
 import { RunAnswer } from "./RunAnswer";
 
 type Job = {
@@ -34,6 +35,7 @@ export function NativeScanners({
   urls?: string[];
 }) {
   const [starting, setStarting] = useState(false);
+  const [browserActive, setBrowserActive] = useState(false);
   const { data: installed } = useQuery({
     queryKey: ["scanners-status"],
     queryFn: () => api("/scanners/status"),
@@ -49,7 +51,8 @@ export function NativeScanners({
     ...found,
     ...runs.filter((r) => !found.some((j) => j.run_id === r.run_id)),
   ];
-  const active = jobs.some((j) => ["Queued", "Running"].includes(j.status));
+  const active =
+    browserActive || jobs.some((j) => ["Queued", "Running"].includes(j.status));
   const start = (engine: string) =>
     action(async () => {
       setStarting(true);
@@ -69,6 +72,12 @@ export function NativeScanners({
       {installed && !installed.ready && (
         <p>Інструменти ще не встановлено на сервері.</p>
       )}
+      <BrowserAuth
+        host={host}
+        port={port}
+        busy={active || starting}
+        onBrowserActive={setBrowserActive}
+      />
       {urls.length > 0 && (
         <details>
           <summary>Знайдені сторінки й API: {urls.length}</summary>

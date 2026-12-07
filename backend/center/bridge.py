@@ -28,6 +28,9 @@ class Capability:
     requests: int = 0
     preparation: bool = False
     scanner: bool = False
+    browser: bool = False
+    auth_origin: str = ""
+    browser_origin: str = ""
     expires: float = 0
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
 
@@ -65,7 +68,16 @@ class ScriptBridge:
         self.socket.unlink(missing_ok=True)
         self.server = None
 
-    def issue(self, rid, target=None, preparation=False, scanner=False):
+    def issue(
+        self,
+        rid,
+        target=None,
+        preparation=False,
+        scanner=False,
+        browser=False,
+        auth_origin="",
+        browser_origin="",
+    ):
         cfg = settings()
         current = clock(cfg)
         if not self.server:
@@ -83,13 +95,18 @@ class ScriptBridge:
             secrets.token_urlsafe(32),
             current["round"],
             cfg.mode,
-            600
+            2000
+            if browser
+            else 600
             if scanner
             else (min(cfg.network_requests_per_run, 16) if preparation else cfg.network_requests_per_run),
             target=target,
             preparation=preparation,
-            scanner=scanner,
-            expires=time.monotonic() + (120 if scanner else 30) if preparation else 0,
+            scanner=scanner or browser,
+            browser=browser,
+            auth_origin=auth_origin if scanner else "",
+            browser_origin=browser_origin if browser else "",
+            expires=time.monotonic() + (1200 if browser else 120 if scanner else 30) if preparation else 0,
         )
         if target:
             key = (target["host"], target["port"])
@@ -134,6 +151,12 @@ class ScriptBridge:
             operation = message.get("operation")
             from .network import validate_address, validate_url
 
+            if operation == "browser-cookies":
+                if not cap.browser or not cap.browser_origin:
+                    raise ValueError("This capability cannot save browser cookies")
+                from .scanner_auth import save
+
+                return save(cap.browser_origin, message.get("cookies"), source_run_id=cap.run_id)
             if operation == "http":
                 from urllib.parse import urlsplit
 
@@ -178,12 +201,52 @@ class ScriptBridge:
                     if "content_b64" in message
                     else None
                 )
+                headers = dict(headers)
+                if cap.auth_origin:
+                    from http.cookies import SimpleCookie
+
+                    from .runner import runner
+                    from .scanner_auth import header_for, redaction_values
+
+                    prior = next((v for k, v in headers.items() if k.lower() == "cookie"), "")
+                    headers = {k: v for k, v in headers.items() if k.lower() != "cookie"}
+                    cookie = header_for(cap.auth_origin, message["url"], prior)
+                    if cookie:
+                        headers["Cookie"] = cookie
+                        parsed = SimpleCookie()
+                        parsed.load(cookie)
+                        values = runner.redactions.get(cap.run_id, [])
+                        values.extend(
+                            v
+                            for v in redaction_values(
+                                [{"name": c.key, "value": c.value} for c in parsed.values()]
+                            )
+                            if v not in values
+                        )
                 response = await gate.details(
                     method, message["url"], body=message.get("json"), headers=headers, content=raw
                 )
+                if cap.auth_origin and response.set_cookies:
+                    from http.cookies import SimpleCookie
+
+                    from .runner import runner
+                    from .scanner_auth import redaction_values
+
+                    for value in response.set_cookies:
+                        parsed = SimpleCookie()
+                        parsed.load(value)
+                        values = runner.redactions.get(cap.run_id, [])
+                        values.extend(
+                            v
+                            for v in redaction_values(
+                                [{"name": c.key, "value": c.value} for c in parsed.values()]
+                            )
+                            if v not in values
+                        )
                 return {
                     "status": response.status,
                     "headers": response.headers,
+                    "set_cookies": response.set_cookies,
                     "body_b64": base64.b64encode(response.data).decode(),
                 }
             if operation == "tcp":

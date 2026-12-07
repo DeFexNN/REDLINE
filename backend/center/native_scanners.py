@@ -63,6 +63,10 @@ async def launch_scan(body: ScanInput, seeds=None):
     target = scoped_target(target_id)
     if target.body.get("protocol") not in ("http", "https"):
         raise HTTPException(422, "Готові інструменти перевіряють вебсервіси HTTP та HTTPS.")
+    from .bridge import bridge
+
+    if (body.host, body.port) in bridge.leases:
+        raise HTTPException(409, "Спочатку заверши вхід або зупини перевірку цього сервісу")
     url = target_url(target.body)
     validate_url(url, settings())
     code, _, _ = await runner.docker("image", "inspect", "adcc-worker-scanners:local")
@@ -101,6 +105,7 @@ async def launch_scan(body: ScanInput, seeds=None):
             script,
             {
                 "native_scanner": True,
+                "auth_origin": url.rstrip("/"),
                 "network_enabled": True,
                 "preparation": True,
                 "target": {"host": body.host, "port": body.port},

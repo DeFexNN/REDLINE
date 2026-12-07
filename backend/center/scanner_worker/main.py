@@ -75,6 +75,8 @@ class Proxy(BaseHTTPRequestHandler):
             )
             self.send_response(response["status"])
             for key, value in response["headers"].items():
+                if key.lower() == "set-cookie" and response.get("set_cookies"):
+                    continue
                 if key.lower() not in {
                     "connection",
                     "transfer-encoding",
@@ -82,6 +84,8 @@ class Proxy(BaseHTTPRequestHandler):
                     "content-encoding",
                 }:
                     self.send_header(key, value)
+            for cookie in response.get("set_cookies", []):
+                self.send_header("Set-Cookie", cookie)
             self.send_header("Content-Length", str(len(response["body"])))
             self.end_headers()
             self.wfile.write(response["body"])

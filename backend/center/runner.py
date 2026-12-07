@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -174,7 +175,14 @@ class Runner:
     async def execute(self, rid, body, options):
         name, stage, volume = self.names(rid)
         language = body.get("language", "python")
-        image = "adcc-worker-scanners:local" if options.get("native_scanner") else IMAGES[language]
+        browser_mode = bool(options.get("native_browser"))
+        image = (
+            "adcc-worker-browser:local"
+            if browser_mode
+            else "adcc-worker-scanners:local"
+            if options.get("native_scanner")
+            else IMAGES[language]
+        )
         process, temp, capability = None, None, None
         redact = []
         try:
@@ -231,10 +239,20 @@ class Runner:
                         options.get("target"),
                         preparation=bool(options.get("preparation")),
                         scanner=bool(options.get("native_scanner")),
+                        browser=browser_mode,
+                        auth_origin=options.get("auth_origin", ""),
+                        browser_origin=options.get("browser_origin", ""),
                     )
                     extra_mount, socket_path = bridge.mount()
                     env.update(ADCC_RPC_SOCKET=socket_path, ADCC_RPC_TOKEN=capability.token)
                     redact.append(capability.token)
+                    if capability.auth_origin:
+                        from .scanner_auth import load, redaction_values
+
+                        jar, _ = load(capability.auth_origin)
+                        redact.extend(redaction_values(jar))
+                if browser_mode:
+                    env.update(WAYLAND_DISPLAY="/tmp/wayland-socket", XDG_RUNTIME_DIR="/tmp/browser-runtime")
                 env["ADCC_ROUND"] = str(self.rounds.get(rid, -1))
                 env_path = temp / "env"
                 env_path.write_text("\n".join(f"{k}={v}" for k, v in env.items()))
@@ -262,7 +280,9 @@ class Runner:
                     raise ValueError("Cannot copy project into sandbox")
                 mem = options.get("memory_mb", 512 if language == "go" else 256)
                 cpu = options.get("cpus", 1 if language == "go" else 0.5)
-                tmp = "/tmp:rw,nosuid,size=192m" + (",exec" if language == "go" else ",noexec")
+                tmp = ("/tmp:rw,nosuid,size=384m" if browser_mode else "/tmp:rw,nosuid,size=192m") + (
+                    ",exec" if language == "go" else ",noexec"
+                )
                 cmd = [
                     "run",
                     "-i",
@@ -274,13 +294,15 @@ class Runner:
                     "--read-only",
                     "--cap-drop=ALL",
                     "--security-opt=no-new-privileges",
-                    "--pids-limit=64",
+                    "--pids-limit=192" if browser_mode else "--pids-limit=64",
                     f"--memory={mem}m",
                     f"--memory-swap={mem}m",
                     f"--cpus={cpu}",
                     "--ulimit",
-                    "nofile=128:128",
-                    "--user=65534:65534",
+                    "nofile=1024:1024" if browser_mode else "nofile=128:128",
+                    f"--user={os.getenv('CENTER_BROWSER_UID', '1000')}:{os.getenv('CENTER_BROWSER_UID', '1000')}"
+                    if browser_mode
+                    else "--user=65534:65534",
                     "--tmpfs",
                     tmp,
                     "--mount",
@@ -289,6 +311,11 @@ class Runner:
                     str(env_path),
                     image,
                 ]
+                if browser_mode:
+                    socket = os.getenv("CENTER_BROWSER_WAYLAND_SOCKET", "")
+                    if not socket.startswith("/") or any(c in socket for c in (",", "\n", "\r")):
+                        raise ValueError("Desktop browser is not configured")
+                    cmd[-1:-1] = ["--mount", f"type=bind,src={socket},dst=/tmp/wayland-socket,readonly"]
                 if extra_mount:
                     cmd[-1:-1] = ["--mount", extra_mount]
                 command = [*INTERPRETERS[language], "/work/" + entrypoint, *options.get("args", [])]

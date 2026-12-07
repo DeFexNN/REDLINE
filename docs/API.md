@@ -379,3 +379,24 @@ HTTPS CONNECT terminates locally in the worker; SDK performs the pinned upstream
 
 Scanner jobs include a human-readable `detail` and the actual proxied request count.
 `Partial` means incomplete coverage (runtime expiry or sqlmap skipping protected 401/403 URLs), not a clean negative finding.
+
+
+### Вхід для нативних сканерів
+
+- `GET /api/scanners/auth?host=IP&port=PORT` — наявність збережених кукі,
+  їх кількість, активний окремий браузер і доступність desktop worker. Значення не повертаються.
+- `POST /api/scanners/auth` — `{host,port,cookie:"session=…; token=…"}`;
+  приймає також префікс `Cookie:`. Один рядок, без CR/LF.
+- `DELETE /api/scanners/auth?host=IP&port=PORT` — видалити збережені кукі.
+- `POST /api/scanners/auth/browser` — `{host,port}`; повертає `run_id` чистого
+  видимого браузера. Потрібен налаштований Wayland і образ adcc-worker-browser:local.
+- `POST /api/scanners/auth/browser/{run_id}/save` — зберегти кукі з власного
+  вікна, закрити його, дочекатися звільнення target lease та запустити sqlmap.
+  Повертає `saved,count,run_id,engine` (run_id тут належить sqlmap).
+- `POST /api/runs/{browser_run_id}/stop` — закрити власне окреме вікно.
+
+Потрібні права network та scripts; збереження з браузера перевіряє також
+власника вікна. Облікові дані шифруються через vault та вводяться в запити
+лише серверним шлюзом для точного origin. Вони не додаються до args/env
+сканера. Generic script capabilities не отримують цей вхід автоматично.
+Multi-value Set-Cookie передається без втрати HttpOnly та інших атрибутів.
