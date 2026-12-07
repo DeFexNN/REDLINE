@@ -109,23 +109,17 @@ import { DefensePanel, PatchPanel, AssistantPanel } from "./OperatorPanels";
 };
 loader.config({ monaco });
 const nav = [
-  ["Overview", Activity],
-  ["Script Studio", Code2],
-  ["Workflows", Workflow],
-  ["Flag Manager", Flag],
-  ["Defense Center", Shield],
-  ["Traffic Analysis", Network],
-  ["Patch Manager", GitPullRequest],
-  ["SLA Monitor", ChartNoAxesCombined],
-  ["Task Scheduler", Clock3],
-  ["Team", Users],
-  ["Knowledge Base", BookOpen],
-  ["Settings", Settings],
-  ["Оператор", CheckCheck],
+  [0, "Оверв’ю", Activity],
+  [12, "Скан", Network],
+  [11, "Налаштування", Settings],
 ] as const;
+const workspacePage = (page: number) =>
+  page === 0 ? 0 : page === 11 ? 11 : 12;
+const workspaceName = (page: number) =>
+  nav.find(([id]) => id === workspacePage(page))![1];
 const useWorkspace = create<{ page: number; setPage: (p: number) => void }>(
   (set) => ({
-    page: Number(localStorage.getItem("adcc.page") || 12),
+    page: workspacePage(Number(localStorage.getItem("adcc.page") || 12)),
     setPage: (page) => {
       localStorage.setItem("adcc.page", String(page));
       set({ page });
@@ -203,6 +197,7 @@ function App() {
     };
   }, [me]);
   const select = (p: number) => {
+    if (p === 12) window.dispatchEvent(new Event("adcc:scan-home"));
     setPage(p);
     setPalette(false);
     setSearch("");
@@ -253,16 +248,17 @@ function App() {
           WORKSPACE <span>01</span>
         </div>
         <nav>
-          {nav.map(([name, Icon], i) => (
+          {nav.map(([id, name, Icon], i) => (
             <button
               key={name}
-              className={page === i ? "selected" : ""}
-              onClick={() => select(i)}
+              aria-label={name}
+              className={workspacePage(page) === id ? "selected" : ""}
+              onClick={() => select(id)}
             >
               <span className="nav-num">{String(i + 1).padStart(2, "0")}</span>
               <Icon size={16} />
               <span>{name}</span>
-              {i === 3 && !!props.data.flags.New && (
+              {id === 0 && !!props.data.flags.New && (
                 <b className="nav-count">{props.data.flags.New}</b>
               )}
             </button>
@@ -299,10 +295,12 @@ function App() {
         <header className="topbar">
           <div className="breadcrumb">
             COMMAND CENTER <ChevronRight size={13} />
-            <strong>{nav[page]?.[0] || "Overview"}</strong>
+            <strong>{workspaceName(page)}</strong>
           </div>
           <div className="top-actions">
-            <Button onClick={() => select(12)}>Режим оператора</Button>
+            {![0, 11, 12].includes(page) && (
+              <Button onClick={() => select(12)}>Назад до скану</Button>
+            )}
             <span className={"connection " + (connected ? "online" : "")}>
               <i />
               {connected ? "LIVE SYNC" : "RECONNECTING"}
@@ -345,26 +343,15 @@ function App() {
                 UKRAINE CTF 2026 <span>/</span> TEAM OPERATIONS
               </div>
               <h1>
-                {nav[page]?.[0] || "Overview"}
+                {workspaceName(page)}
                 <span className="title-dot">.</span>
               </h1>
               <p>
-                {
-                  [
-                    "Your competition, in one operational picture.",
-                    "Build, verify, run. Every execution isolated.",
-                    "Connect your tools into repeatable operations.",
-                    "A single inbox. Controlled, deduplicated submission.",
-                    "Watch service health without changing game behavior.",
-                    "Inspect local captures. Understand what reached your services.",
-                    "Versioned changes. Test before you apply.",
-                    "Availability is a multiplier. Keep it visible.",
-                    "Run the right task at the right round.",
-                    "Shared responsibility. Clear ownership.",
-                    "Keep findings close to the work.",
-                    "Define boundaries before connecting.",
-                  ][page]
-                }
+                {workspacePage(page) === 0
+                  ? "Результати, флаги й стан роботи."
+                  : workspacePage(page) === 11
+                    ? "Адреси, доступи та здача флагів."
+                    : "Знайди сервіс, відкрий відповідь і продовж перевірку."}
               </p>
             </div>
             <div className="heading-right">
@@ -376,7 +363,6 @@ function App() {
           {page === 12 && <OperatorWorkspace {...props} />}
           {page === 1 && (
             <>
-              <PreparationPanel />
               <ScriptStudio {...props} />
             </>
           )}
@@ -428,21 +414,18 @@ function App() {
               <Search size={18} />
               <input
                 autoFocus
-                placeholder="Go to a module or search saved notes…"
+                placeholder="Знайти вкладку або збережену нотатку…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
               <kbd>ESC</kbd>
             </div>
             {nav
-              .filter(([name]) =>
+              .filter(([, name]) =>
                 name.toLowerCase().includes(search.toLowerCase()),
               )
-              .map(([name, Icon]) => (
-                <button
-                  key={name}
-                  onClick={() => select(nav.findIndex((n) => n[0] === name))}
-                >
+              .map(([id, name, Icon]) => (
+                <button key={name} onClick={() => select(id)}>
                   <Icon size={17} />
                   {name}
                   <ChevronRight size={14} />

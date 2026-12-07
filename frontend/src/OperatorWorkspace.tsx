@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Doc } from "./api";
 import { Badge, Button, Section, useDocs } from "./ui";
-import { GameDaySetup } from "./GameDaySetup";
 import { PreparationPanel } from "./PreparationPanel";
 import { ScriptStudio } from "./ScriptStudio";
 import { PatchPanel } from "./OperatorPanels";
@@ -30,8 +29,16 @@ export function OperatorWorkspace(props: any) {
       setSelected((event as CustomEvent<Doc>).detail);
       setStage("run");
     };
+    const home = () => {
+      setStage("discovery");
+      setSelected(null);
+    };
     window.addEventListener("adcc:open-project", handler);
-    return () => window.removeEventListener("adcc:open-project", handler);
+    window.addEventListener("adcc:scan-home", home);
+    return () => {
+      window.removeEventListener("adcc:open-project", handler);
+      window.removeEventListener("adcc:scan-home", home);
+    };
   }, []);
   const recent = selected
     ? props.data.runs.find((r: any) => r.document_id === selected.id)
@@ -66,7 +73,7 @@ export function OperatorWorkspace(props: any) {
               <Button
                 key={id}
                 kind={stage === id ? "primary" : ""}
-                onClick={() => setStage(id)}
+                onClick={() => (id === "start" ? navigate(11) : setStage(id))}
               >
                 {label}
               </Button>
@@ -75,11 +82,14 @@ export function OperatorWorkspace(props: any) {
           <details>
             <summary>Інші інструменти</summary>
             <div className="toolbar">
-              {stages.slice(2).map(([id, label]) => (
-                <Button key={id} onClick={() => setStage(id)}>
-                  {label}
-                </Button>
-              ))}
+              {stages
+                .slice(2)
+                .filter(([id]) => id !== "run")
+                .map(([id, label]) => (
+                  <Button key={id} onClick={() => setStage(id)}>
+                    {label}
+                  </Button>
+                ))}
             </div>
           </details>
           <div className="metric-chips">
@@ -92,11 +102,10 @@ export function OperatorWorkspace(props: any) {
           </div>
         </div>
       </Section>
-      {stage === "start" && (
-        <>
-          <GameDaySetup />
-        </>
-      )}
+      <div className="toolbar">
+        <Button onClick={() => navigate(1)}>Мої скрипти</Button>
+        <Button onClick={() => navigate(3)}>Знайдені флаги</Button>
+      </div>
       {stage === "discovery" && (
         <>
           <PreparationPanel simple />

@@ -6,9 +6,7 @@ async function login(page: any) {
   if (sessionCookies.length) {
     await page.context().addCookies(sessionCookies);
     await page.goto("/");
-    await expect(
-      page.getByRole("heading", { name: "Оператор." }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Скан." })).toBeVisible();
     return;
   }
   await page.goto("/");
@@ -17,7 +15,7 @@ async function login(page: any) {
     .getByLabel("Password", { exact: true })
     .fill("e2e-password-only-2026");
   await page.getByRole("button", { name: "Connect to command center" }).click();
-  await expect(page.getByRole("heading", { name: "Оператор." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Скан." })).toBeVisible();
   sessionCookies = await page.context().cookies();
 }
 
@@ -93,9 +91,7 @@ test("operator HTTP recorder: vault, cookie, capture, flag and campaign shortcut
   page.on("pageerror", (e) => errors.push(e.message));
   await login(page);
   const target = await game(page);
-  await page
-    .getByRole("button", { name: "Режим оператора", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
   await page.getByText("Інші інструменти", { exact: true }).click();
   await page.getByRole("button", { name: "Свій запит", exact: true }).click();
   await page.getByLabel("HTTP flow target").selectOption(String(target.id));
@@ -207,9 +203,7 @@ test("source passport hands a supported recipe to patch review without applying"
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await login(page);
-  await page
-    .getByRole("button", { name: "Режим оператора", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
   await page.getByText("Інші інструменти", { exact: true }).click();
   await page.getByRole("button", { name: "Наші сервіси", exact: true }).click();
   const source = `def lookup(db, name):\n    return db.execute(f"SELECT value FROM items WHERE name='{name}'").fetchall()\n`;
@@ -223,7 +217,7 @@ test("source passport hands a supported recipe to patch review without applying"
     .getByRole("button", { name: "Відкрити рецепт патча", exact: true })
     .first()
     .click();
-  await expect(page.locator("h1")).toContainText("Patch Manager");
+  await expect(page.locator("h1")).toContainText("Скан");
   await expect(page.getByLabel("Recipe original source")).toHaveValue(source);
   await page
     .getByRole("button", { name: "Підготувати diff без застосування" })
@@ -270,8 +264,9 @@ test("macro recording, diagnostics and encrypted parser corpus", async ({
   const project = await response.json();
   await page
     .locator(".sidebar nav")
-    .getByRole("button", { name: /Script Studio/ })
+    .getByRole("button", { name: /Скан/ })
     .click();
+  await page.getByRole("button", { name: "Мої скрипти", exact: true }).click();
   await page.getByLabel("Project selector").selectOption(String(project.id));
   await page.getByLabel("Sandbox process input").fill("cat flag.txt");
   await page
@@ -338,9 +333,7 @@ test("request regression builder transfers an offline WSGI test to patch manager
 }) => {
   await login(page);
   const target = await game(page);
-  await page
-    .getByRole("button", { name: "Режим оператора", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
   await page.getByText("Інші інструменти", { exact: true }).click();
   await page.getByRole("button", { name: "Свій запит", exact: true }).click();
   await page.getByLabel("HTTP flow target").selectOption(String(target.id));
@@ -361,7 +354,7 @@ test("request regression builder transfers an offline WSGI test to patch manager
   await page
     .getByRole("button", { name: "Передати WSGI test у Patch Manager" })
     .click();
-  await expect(page.locator("h1")).toContainText("Patch Manager");
+  await expect(page.locator("h1")).toContainText("Скан");
   await expect(page.getByLabel("Patch regression tests")).toHaveValue(
     /wsgi_request/,
   );

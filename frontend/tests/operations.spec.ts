@@ -53,16 +53,47 @@ async function login(page: any) {
       .getByRole("button", { name: "Connect to command center" })
       .click();
   }
-  await expect(page.getByRole("heading", { name: "Оператор." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Скан." })).toBeVisible();
   sessionCookies = await page.context().cookies();
   const cfg = await (await page.request.get("/api/settings")).json();
   if (cfg.emergency) await page.request.post("/api/resume", { headers });
 }
 async function goto(page: any, name: string) {
-  await page
-    .locator(".sidebar nav")
-    .getByRole("button", { name: new RegExp(name) })
-    .click();
+  const nav = page.locator(".sidebar nav");
+  if (name === "Overview" || name === "Settings") {
+    await nav
+      .getByRole("button", {
+        name: name === "Overview" ? /Оверв’ю/ : /Налаштування/,
+      })
+      .click();
+  } else if (name === "Script Studio" || name === "Flag Manager") {
+    await nav.getByRole("button", { name: /Скан/ }).click();
+    await page
+      .getByRole("button", {
+        name: name === "Script Studio" ? "Мої скрипти" : "Знайдені флаги",
+        exact: true,
+      })
+      .click();
+  } else {
+    // Smoke-test retained internal handoffs; these are not sidebar destinations.
+    const panels: Record<string, number> = {
+      Workflows: 2,
+      "Defense Center": 4,
+      "Traffic Analysis": 5,
+      "Patch Manager": 6,
+      "SLA Monitor": 7,
+      "Task Scheduler": 8,
+      Team: 9,
+      "Knowledge Base": 10,
+    };
+    await page.evaluate(
+      (page: number) =>
+        window.dispatchEvent(
+          new CustomEvent("adcc:navigate", { detail: { page } }),
+        ),
+      panels[name],
+    );
+  }
 }
 
 test("game-day setup, actual scoped request, parser and automatic submission", async ({
@@ -139,7 +170,13 @@ test("game-day setup, actual scoped request, parser and automatic submission", a
   await page
     .getByRole("button", { name: "Увімкнути автоматичний режим" })
     .click();
-  await goto(page, "Script Studio");
+  await page
+    .locator(".sidebar nav")
+    .getByRole("button", { name: /Скан/ })
+    .click();
+  await page
+    .getByText("Бібліотека й ручні інструменти", { exact: true })
+    .click();
   await page.getByText("CSV-імпорт цілей вручну", { exact: true }).click();
   await page
     .getByLabel("Declared targets CSV")
@@ -186,12 +223,13 @@ test("workspace, offline knowledge, workflow, team and emergency persistence", a
   await login(page);
   await page.keyboard.press("Control+k");
   await page
-    .getByPlaceholder("Go to a module or search saved notes…")
-    .fill("Knowledge");
+    .getByPlaceholder("Знайти вкладку або збережену нотатку…")
+    .fill("Скан");
   await page
     .locator(".palette")
-    .getByRole("button", { name: "Knowledge Base" })
+    .getByRole("button", { name: "Скан", exact: true })
     .click();
+  await goto(page, "Knowledge Base");
   await page.getByLabel("Search prepared knowledge").fill("sqlmap");
   await expect(
     page.getByText("sqlmap: імпорт результату та наступний крок", {
@@ -221,7 +259,7 @@ test("workspace, offline knowledge, workflow, team and emergency persistence", a
     "Task Scheduler",
   ]) {
     await goto(page, name);
-    await expect(page.locator("h1")).toContainText(name);
+    await expect(page.locator("h1")).toContainText("Скан");
   }
   await page.getByRole("button", { name: "STOP ALL", exact: true }).click();
   await expect(page.locator(".emergency-banner")).toBeVisible();
@@ -676,9 +714,7 @@ test("large offline library: search, source filter, read and copy", async ({
   expect(stats.files).toBeGreaterThan(50000);
   expect(stats.links).toBeGreaterThan(10000);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page
-    .getByRole("button", { name: "Режим оператора", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
   await page
     .getByText("Бібліотека й ручні інструменти", { exact: true })
     .click();
@@ -767,9 +803,7 @@ test("operator starts with just an IP and shows the service reply without API se
       })
     ).ok(),
   ).toBeTruthy();
-  await page
-    .getByRole("button", { name: "Режим оператора", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
   const scanner = page.locator(".network-discovery");
   await expect(scanner.getByLabel("IP або підмережа")).toBeVisible();
   await expect(scanner.getByLabel("Порти для сканування")).toBeHidden();
@@ -859,9 +893,7 @@ test("operator starts with just an IP and shows the service reply without API se
     timeout: 15000,
   });
 
-  await page
-    .getByRole("button", { name: "Режим оператора", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Скан", exact: true }).click();
 
   let connected: any = null;
   await page.route("**/api/competition/connect", async (route) => {
@@ -905,4 +937,33 @@ test("operator starts with just an IP and shows the service reply without API se
   await expect(
     page.getByRole("button", { name: "Підключити здачу флагів", exact: true }),
   ).toBeEnabled();
+});
+
+test("workspace exposes exactly three tabs and restores old pages into Scan", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("adcc.page", "6"));
+  await login(page);
+  const nav = page.locator(".sidebar nav");
+  await expect(nav.getByRole("button")).toHaveCount(3);
+  await expect(nav.getByRole("button").nth(0)).toContainText("Оверв’ю");
+  await expect(nav.getByRole("button").nth(1)).toContainText("Скан");
+  await expect(nav.getByRole("button").nth(2)).toContainText("Налаштування");
+  await nav.getByRole("button", { name: /Оверв’ю/ }).click();
+  await expect(page.getByRole("heading", { name: "Оверв’ю." })).toBeVisible();
+  await nav.getByRole("button", { name: /Налаштування/ }).click();
+  await expect(page.getByLabel("Адреса раунду (GET)")).toBeVisible();
+  await nav.getByRole("button", { name: /Скан/ }).click();
+  await expect(page.getByLabel("IP або підмережа")).toBeVisible();
+  await page.getByRole("button", { name: "Мої скрипти", exact: true }).click();
+  await expect(nav.locator("button.selected")).toContainText("Скан");
+  await expect(page.getByLabel("Project selector")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Назад до скану", exact: true })
+    .click();
+  await expect(page.getByLabel("IP або підмережа")).toBeVisible();
+  await page.screenshot({
+    path: "test-results/three-tabs.png",
+    fullPage: true,
+  });
 });

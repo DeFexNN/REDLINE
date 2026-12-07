@@ -384,7 +384,7 @@ export function PreparationPanel({ simple = false }: { simple?: boolean }) {
                             }),
                           );
                           setCreated(
-                            `Створено «${doc.name}», #${doc.id}. Відкрийте проєкт у редакторі нижче; для запиту увімкніть Scoped network.`,
+                            `Створено «${doc.name}», #${doc.id}. Проєкт відкрито в редакторі; доступ до вибраного сервісу ввімкнений.`,
                           );
                         }, "Проєкт створено з SDK та підставленою ціллю")
                       }
